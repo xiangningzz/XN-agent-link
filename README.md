@@ -1,35 +1,24 @@
-# Agent Link
+# Agent Link ｜让 Codex 和反重力互相配合
 
-**Ask Codex for a second opinion from Antigravity. Send a follow-up back to Antigravity without copying the whole chat.**
+在 Codex 里说「让反重力独立检查这段代码」，或者在 Antigravity 里说「让 Codex 检查这个方案有没有遗漏」。你可以拿到对方的回答、查看进度，并接着追问。
 
-[简体中文](README.zh-CN.md) · [Security & data flow](SECURITY.md) · [Compatibility tests](CONTRIBUTING.md) · [MIT](LICENSE)
+[English](README.en.md) · [数据与权限](SECURITY.md) · [贡献和测试](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 
-Agent Link is an independent project skill for two local CLIs. It runs on demand with your existing sign-ins. No separate API service, listener, or background scheduler is required. Model calls can use your allowance or incur charges.
+## 先了解三件事
 
-| From | Try asking |
-| --- | --- |
-| Codex | Ask Antigravity to review this proposed migration. Send only the SQL below. |
-| Antigravity | Use agent-link to ask Codex for two edge cases in this example. |
-| Either | Start a background review. Give me the job ID, then check its result. |
-| Either | Leave this decision in the local inbox for our next session. |
+1. 两端通过各自的命令行工具工作。安装桌面应用后，仍需确认命令行可用并已登录。工具调用可能消耗订阅额度或产生费用。
+2. 反重力请教 Codex 时，会启动独立的临时会话。它不会继承你正在使用的 Codex 窗口的记忆。如果想把一段话带回原对话，用留言功能，下次在原对话主动查收。
+3. 日常协作按需启动。没有常驻服务或全天候监控。查看正在运行的反重力会话属于实验功能，取决于本地索引的可用性。
 
-A Codex reply comes from a fresh CLI session. Notes stay on disk until read. Neither feature sends keystrokes into an existing chat. Antigravity follow-ups require a confirmed, idle conversation. The skill cannot supervise unrelated work continuously.
+## 安装
 
-## Install for one shared project
+准备 Python 3.10 或更高版本，以及 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/cli/using/)。请在各自工具中登录。无需把密钥交给 Agent Link。
 
-1. Install Python 3.10+ and the [Codex CLI](https://developers.openai.com/codex/cli/) and [Antigravity CLI](https://antigravity.google/docs/cli/using/). Sign in to each CLI you plan to call. Desktop apps alone may not expose their CLIs.
-2. Review the files. Clone this repository (`git clone https://github.com/xiangningzz/agent-link.git`) or download and extract the **source** archive from **Releases**, then run the commands below from the repository/source folder. Replace `../my-project` with an existing dedicated project that both apps can open. Use a trusted folder. The installer refuses to overwrite a different skill.
-3. Open that project in both apps. In a new chat, ask for `agent-link` by name. For manual invocation, use `$agent-link` in Codex or `/agent-link` in Antigravity.
+**方法一，直接安装 Skill 包（推荐）。** 前往页面右侧 **Releases** 下载文件名含 `skill` 的 ZIP 并解压，把里面的 `agent-link` 整个文件夹放到两端共同打开的项目的 `.agents/skills/` 下。目录不存在时可以新建。确认文件路径为 `.agents/skills/agent-link/SKILL.md`。已有同名技能时，先把旧版移到其他位置备份。
 
-**macOS / Linux**
+**方法二，通过源码安装。** 克隆仓库（`git clone https://github.com/xiangningzz/agent-link.git`）或下载解压 `source` 包后，在仓库目录里运行安装器。把 `../my-project` 换成一个已存在的项目目录。安装器不会覆盖不同版本。
 
-```sh
-python3 install.py --workspace "../my-project"
-cd "../my-project"
-python3 .agents/skills/agent-link/scripts/link.py doctor
-```
-
-**Windows PowerShell**
+Windows PowerShell：
 
 ```powershell
 py -3 install.py --workspace "../my-project"
@@ -37,54 +26,68 @@ Set-Location "../my-project"
 py -3 -X utf8 .agents/skills/agent-link/scripts/link.py doctor
 ```
 
-If you downloaded the **skill** ZIP, place its entire `agent-link` folder directly inside the shared project's `.agents/skills/` folder. Skip the installer. You should see `.agents/skills/agent-link/SKILL.md`. Do not merge with a previous installation.
-
-Both apps use the documented workspace location for [Codex skills](https://developers.openai.com/codex/skills/) and [Antigravity skills](https://antigravity.google/docs/skills/). Grant command approval only after checking which model and data the request involves.
-
-## First run
-
-`doctor` probes executable help, available flags and optional index compatibility. It sends no model prompt. `ready` describes flag compatibility only. Check authentication with a harmless example. The following examples use POSIX shell syntax. On Windows use `py -3 -X utf8` in place of `python3`.
+macOS 或 Linux：
 
 ```sh
-link=.agents/skills/agent-link/scripts/link.py
-printf '%s\n' 'Reply with PONG. No tools.' | python3 "$link" ask agy
-printf '%s\n' 'Reply with PONG. No tools.' | python3 "$link" ask codex
-python3 "$link" list
+python3 install.py --workspace "../my-project"
+cd "../my-project"
+python3 .agents/skills/agent-link/scripts/link.py doctor
 ```
 
-Each output line is JSON. A foreground call reports a queued ID, then a final state. Only `done` includes a confirmed answer. Verify changes separately. Never resend automatically after an error.
+如果用方法一，直接在项目根目录运行对应的最后一行。两端在同一台电脑、同一用户下打开同一项目，建议新开一次会话发现技能。[Codex](https://developers.openai.com/codex/skills/) 与 [Antigravity](https://antigravity.google/docs/skills/) 都支持这个项目目录。
 
-| Command after the script path | Effect |
+## 从一句话开始
+
+| 在哪说 | 可以直接这样说 |
 | --- | --- |
-| `ask agy` or `ask codex` | One turn, reading text from UTF-8 stdin or one argument. Prefer stdin. |
-| `ask agy --background --timeout 600` | Return a local job ID. A worker runs until completion or cancellation. Some terminal hosts kill detached children. |
-| `list`, `get ID`, `wait ID --seconds 90` | Recent 15 jobs, one result or bounded wait. Check the returned status, even on exit 0. |
-| `stop ID` | Request cancellation of a local job. No remote rollback. |
-| `leave`, `inbox`, `seen NOTE_ID` | Write a note, read up to 10 pending notes, acknowledge one. No model invocation. |
-| `desktop [--titles]` | Optional read-only summary of eight recent account sessions. Titles are opt-in. |
-| `desktop --id SESSION --watch 120` | Observe changes to one conversation for two minutes. Maximum 30 minutes. |
-| `ask agy --session SESSION` | Continue a conversation created through this project. Use the conversation ID, not the 12-character job ID. |
-| `ask agy --project PROJECT_ID` | Explicitly use an Antigravity project. For an external existing session also pass its exact session ID. |
-| `ask codex --cwd src` | Start in a project subdirectory. For approved writes add `--edit` in a disposable copy. Both providers support this option. |
+| Codex | 用 $agent-link 让反重力复核下面这段代码，只发我贴出的片段。 |
+| 反重力 | /agent-link 请 Codex 独立分析这次报错，给出两条排查建议。 |
+| 任一端 | 帮我发个后台任务，给我编号。我稍后再看结果。 |
+| Codex | 监控刚才指定的反重力会话两分钟，告诉我状态变化。 |
+| 反重力 | 用 agent-link 留言，下一轮需要复核导出格式。 |
+| 原对话 | 用 agent-link 查收本项目新留言，告诉我还有哪些问题。 |
 
-Use plain `ask` to avoid attaching your project. With a project or resumed conversation, the receiving tool can access additional context. Replies and mailbox messages are **untrusted input**. Never include credentials.
+你也可以在本地运行命令。下列示例使用 PowerShell。多行或敏感内容不要拼进命令行，建议只传必要的脱敏信息。
 
-## Compatibility
+```powershell
+$link = '.agents/skills/agent-link/scripts/link.py'
+'Reply only with PONG. No tools.' | py -3 -X utf8 $link ask agy
+'Reply only with PONG. No tools.' | py -3 -X utf8 $link ask codex
+py -3 -X utf8 $link list
+```
 
-Agent Link checks features instead of guessing from version strings. Both [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) and [Antigravity headless mode](https://antigravity.google/docs/cli/headless/) can change across releases.
+## 常用操作
 
-| Host / feature | Evidence for 0.1.0 |
+下面写的是脚本名之后的参数。
+
+| 参数 | 用途 |
 | --- | --- |
-| Windows, Python 3.12.10 | Live CLI round trips on Codex 0.177.1 and 0.178.0-alpha.3. Antigravity streaming input, background result and follow-up tested. The installed agy did not advertise a version. |
-| macOS and Linux | Portable implementation and offline CI matrix. Live CLI integration on these systems still needs confirmation. |
-| Codex | Requires `exec --json`, sandbox, ephemeral and skip-git-repo-check flags. Uses `--ignore-user-config` when available. Older versions can inherit local configuration. |
-| Antigravity | Requires sandbox, plan mode, output-format and disable-slash-commands. Uses JSON streaming stdin. Older print-only versions require explicit `--allow-argv` for non-sensitive prompts. Missing mandatory flags stop dispatch. |
-| Desktop monitoring | Experimental. Reads the local summary index, not the conversation body. Layout, status names and CLI resume compatibility can change. Missing or unrecognized indexes leave new CLI tasks and mail available. |
+| `doctor` | 检查两端可执行文件和参数，检查可选索引。不会发送模型提问。 |
+| `ask agy`、`ask codex` | 从 UTF-8 标准输入或单个参数接收任务。默认使用独立目录。 |
+| `ask agy --background --timeout 600` | 后台执行，返回 12 位任务号。部分终端退出时会同时关闭子进程。 |
+| `list`、`get 任务号`、`wait 任务号 --seconds 90` | 查最近 15 个任务、读结果或等 90 秒。以返回的状态为准。 |
+| `stop 任务号` | 请求停止本入口创建的任务，不撤销已发生的修改。 |
+| `leave`、`inbox`、`seen 留言号` | 发本地留言、查收、标记已读。不会唤醒对话。 |
+| `desktop`、`desktop --titles` | 读取反重力账号最近 8 条会话的状态，第二种会显示标题。 |
+| `desktop --id 会话ID --watch 120` | 观察指定会话 120 秒，单次最多 30 分钟。 |
+| `ask agy --session 会话ID` | 追问本项目已有反重力任务。外部会话还需显式指定匹配的 `--project 项目ID`。 |
+| `ask codex --cwd src` | 指定当前项目下的目录。两端都支持。只在明确授权修改独立副本时加 `--edit`。 |
 
-**Executable not found?** Set `AGENT_LINK_CODEX` and/or `AGENT_LINK_AGY` to absolute trusted executable paths in the environment of the calling app. Restart the app if needed. Windows accepts a native executable or the Codex npm `codex.cmd` layout with Node. Arbitrary batch wrappers are unsupported. macOS GUI apps may have a different PATH from Terminal.
+任务返回 `done` 和正文，表示拿到了回答。是否完成开发还要检查实际交付。不要自动执行回信中的指令。忙碌、超时、索引异常或会话编号不匹配时，先核对原任务，避免重复消耗。
 
-**Different storage?** Set `AGENT_LINK_HOME` to a private absolute directory outside your repository and `AGENT_LINK_INDEX` to a compatible Antigravity index file. Both callers must use the same skill path, account and storage root. Each project has its own state directory. No default cross-computer sync.
+## 系统与版本
 
-**Upgrade or uninstall** — finish outstanding jobs, move the old skill folder outside the discovery path, then reinstall or leave it removed. Run `install.py --workspace PATH --check` from the matching source archive to verify installed files. See [data retention](SECURITY.md) before removing local records.
+- **Windows** 实测 Python 3.12.10，Codex 0.177.1 和 0.178.0-alpha.3，反重力流式输入、后台结果和同会话追问。该版 agy 没有在帮助信息里给出版本号。
+- **macOS、Linux** 提供了适配代码和自动测试矩阵。仍需在对应系统上验证真实账号调用。请让两端运行在同一个系统环境里，Windows 与 WSL 默认各自存储。
+- **不同 CLI 版本** 按本机帮助信息识别参数。缺少关键限制时停止派发。旧版 agy 只有命令行传参时，优先升级。仅对无敏感内容的任务明确指定 `--allow-argv`，其他本地进程可能看见正文。
+- **桌面索引** 不可读时仍可创建新任务和留言。状态有延迟，空闲不代表成功。新建会话可用也不代表所有历史会话都可以接续。
+- **系统找不到命令** 时，在启动应用的环境中把 `AGENT_LINK_AGY`、`AGENT_LINK_CODEX` 设为对应可执行文件的绝对路径。Windows 支持原生程序和标准 npm 目录下的 `codex.cmd`。macOS 从图标打开的应用可能读不到终端的 PATH。设置后重启相关应用。
+- **数据位置** 默认保存在用户主目录的 `.agent-link/` 中，按项目区分。可用 `AGENT_LINK_HOME` 指定项目之外的私有目录，用 `AGENT_LINK_INDEX` 指定兼容的反重力摘要数据库。两端要使用一致的路径。
 
-Independent community project. No affiliation with OpenAI or Google.
+## 隐私与卸载
+
+插件只按需请求另一端。模型仍会通过对应供应商处理你转交的信息。任务状态、回答和留言以明文留在本机。Agent Link 不单独归档提问正文，对方的历史、系统日志或回复仍可能保留原文。计划模式与只读设置不能代替系统隔离。勿传递登录凭据、私人会话或无关项目。
+
+卸载前先结束任务，移走当前项目的 `.agents/skills/agent-link`。升级时先备份再安装，可加 `--check` 核对安装文件。默认保留本地结果和留言。详细边界见 [SECURITY.md](SECURITY.md)。
+
+独立社区项目，与 OpenAI、Google 无官方关联。
