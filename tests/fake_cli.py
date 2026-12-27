@@ -10,10 +10,15 @@ target = sys.argv[1]
 if "--help" in sys.argv:
     if target == "agy":
         print(
-            "--mode --input-format stream-json --output-format --disable-slash-commands --sandbox --conversation --project"
+            "--mode --input-format stream-json --output-format --disable-slash-commands "
+            "--sandbox --conversation --project --model --effort"
         )
     else:
-        print("--json --sandbox --ephemeral --skip-git-repo-check")
+        print("--json --sandbox --ephemeral --skip-git-repo-check --model --config")
+elif len(sys.argv) > 2 and sys.argv[2] == "models":
+    print("Fetching available models...")
+    print("gemini-4-neon-high\tGemini Neon (High)")
+    print("gemini-4-neon-xhigh\tGemini Neon (XHigh)")
 elif "--version" in sys.argv:
     print("codex 0.1.0")
 else:
@@ -25,6 +30,9 @@ else:
         time.sleep(25)
     if "FAIL_JOB" in text:
         print("login required: DO_NOT_LOG_THIS", file=sys.stderr)
+        sys.exit(1)
+    if "QUOTA_JOB" in text:
+        print("You've hit your usage limit: SECRET_URL", file=sys.stderr)
         sys.exit(1)
     if target == "agy":
         event = json.loads(text)

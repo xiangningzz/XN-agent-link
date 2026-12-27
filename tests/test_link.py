@@ -25,6 +25,8 @@ import install
 
 AG = "--mode --sandbox --output-format --print --disable-slash-commands"
 CX = "--sandbox --json --ephemeral --skip-git-repo-check"
+AG_FULL = AG + " --input-format stream-json --model --effort"
+CX_FULL = CX + " --model --config"
 
 
 def req(to="agy", **custom):
@@ -270,6 +272,9 @@ class LinkTests(unittest.TestCase):
         code, result = self.run_fixture(req(text="FAIL_JOB"))
         self.assertEqual((code, result["error"]), (1, "LOGIN"))
         self.assertNotIn("DO_NOT_LOG_THIS", str(result))
+        code_q, result_q = self.run_fixture(req(text="QUOTA_JOB"))
+        self.assertEqual((code_q, result_q["error"]), (1, "QUOTA"))
+        self.assertNotIn("SECRET_URL", str(result_q))
 
     def test_cancel(self):
         def cancel():
@@ -290,6 +295,76 @@ class LinkTests(unittest.TestCase):
     def test_timeout(self):
         code, result = self.run_fixture(req(text="SLEEP_JOB", timeout=5))
         self.assertEqual((code, result["status"]), (2, "timeout"))
+
+    def test_model_effort_and_roles(self):
+        # Invalid model / effort / review+edit must be rejected before dispatch.
+        with self.assertRaises(Problem):
+            link.validate(req("agy", model="--inject"))
+        with self.assertRaises(Problem):
+            link.validate(req("agy", effort="turbo"))
+        with self.assertRaises(Problem):
+            link.validate(req("codex", role="review", edit=True, cwd="."))
+        with self.assertRaises(Problem):
+            cli.command(
+                req("agy", model="gemini-4-neon-high"), ["agy"], cli.capabilities("agy", AG)
+            )
+
+        agy_caps = cli.capabilities("agy", AG_FULL)
+        cmd, payload = cli.command(
+            req("agy", role="review", model="gemini-4-neon-xhigh", effort="xhigh"),
+            ["agy"],
+            agy_caps,
+        )
+        self.assertIn("--model", cmd)
+        self.assertIn("gemini-4-neon-xhigh", cmd)
+        self.assertIn("--effort", cmd)
+        self.assertIn("xhigh", cmd)
+        self.assertIn("plan", cmd)
+        self.assertIn("Independent review task", payload.decode("utf-8"))
+
+        cx_caps = cli.capabilities("codex", CX_FULL)
+        cmd, payload = cli.command(
+            req(
+                "codex",
+                role="execute",
+                edit=True,
+                cwd=".",
+                model="gpt-6.3-astra",
+                effort="high",
+            ),
+            ["codex"],
+            cx_caps,
+        )
+        self.assertIn("--model", cmd)
+        self.assertIn("gpt-6.3-astra", cmd)
+        self.assertIn("-c", cmd)
+        self.assertIn("model_reasoning_effort=high", cmd)
+        self.assertIn("workspace-write", cmd)
+        self.assertIn("Scoped execution task", payload.decode("utf-8"))
+
+        # End-to-end fixture round trip preserves role, model, and effort in job metadata.
+        code, result = self.run_fixture(
+            req("agy", role="review", model="gemini-4-neon-high", effort="high")
+        )
+        self.assertEqual((code, result["status"]), (0, "done"))
+        self.assertEqual(result["role"], "review")
+        self.assertEqual(result["model"], "gemini-4-neon-high")
+        self.assertEqual(result["effort"], "high")
+
+    def test_list_models(self):
+        with patch.object(cli, "locate", self.fake):
+            agy = cli.list_models("agy", self.root)
+            self.assertTrue(agy["available"])
+            self.assertEqual(
+                agy["models"],
+                [
+                    {"id": "gemini-4-neon-high", "label": "Gemini Neon (High)"},
+                    {"id": "gemini-4-neon-xhigh", "label": "Gemini Neon (XHigh)"},
+                ],
+            )
+            codex = cli.list_models("codex", self.root)
+            self.assertTrue(codex["available"])
+            self.assertIn("hint", codex)
 
 
 if __name__ == "__main__":
