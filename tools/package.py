@@ -19,7 +19,7 @@ SOURCE = (
     ".gitattributes",
     ".gitignore",
     "README.md",
-    "README.zh-CN.md",
+    "README.en.md",
     "SECURITY.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
