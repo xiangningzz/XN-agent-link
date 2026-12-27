@@ -14,7 +14,7 @@
 
 准备 Python 3.10 或更高版本，以及 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/cli/using/)。请在各自工具中登录。无需把密钥交给 Agent Link。
 
-**方法一，直接安装 Skill 包（推荐）。** 前往页面右侧 **Releases** 下载文件名含 `skill` 的 ZIP 并解压，把里面的 `agent-link` 整个文件夹放到两端共同打开的项目的 `.agents/skills/` 下。目录不存在时可以新建。确认文件路径为 `.agents/skills/agent-link/SKILL.md`。已有同名技能时，先把旧版移到其他位置备份。
+**方法一，直接安装 Skill 包。** 前往页面右侧 **Releases** 下载文件名含 `skill` 的 ZIP 并解压，把里面的 `agent-link` 整个文件夹放到两端共同打开的项目的 `.agents/skills/` 下。目录不存在时可以新建。确认文件路径为 `.agents/skills/agent-link/SKILL.md`。已有同名技能时，先把旧版移到其他位置备份。
 
 **方法二，通过源码安装。** 克隆仓库（`git clone https://github.com/xiangningzz/XN-agent-link.git`）或下载解压 `source` 包后，在仓库目录里运行安装器。把 `../my-project` 换成一个已存在的项目目录。安装器不会覆盖不同版本。
 
@@ -34,7 +34,11 @@ cd "../my-project"
 python3 .agents/skills/agent-link/scripts/link.py doctor
 ```
 
-如果用方法一，直接在项目根目录运行对应的最后一行。两端在同一台电脑、同一用户下打开同一项目，建议新开一次会话发现技能。[Codex](https://developers.openai.com/codex/skills/) 与 [Antigravity](https://antigravity.google/docs/skills/) 都支持这个项目目录。
+**方法三，最省事：直接把项目链接丢给 Codex 或反重力，让 Agent 自动帮你装。** 在你打开的项目窗口里直接发一句话（需要你确认终端权限时点同意即可）：
+
+> 帮我把这个项目里的 `agent-link` 技能安装到当前项目的 `.agents/skills/agent-link/` 里，装完跑一下 `doctor` 确认 Codex 和反重力两端都能联通：https://github.com/xiangningzz/XN-agent-link
+
+如果用方法一，直接在项目根目录运行对应的最后一行。装好后，两端在同一台电脑、同一用户下打开同一项目，建议新开一次会话发现技能。[Codex](https://developers.openai.com/codex/skills/) 与 [Antigravity](https://antigravity.google/docs/skills/) 都支持这个项目目录。
 
 ## 从一句话开始
 

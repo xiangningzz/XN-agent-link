@@ -47,6 +47,10 @@ py -3 -X utf8 .agents/skills/agent-link/scripts/link.py doctor
 
 If you downloaded the **skill** ZIP, place its entire `agent-link` folder directly inside the shared project's `.agents/skills/` folder. Skip the installer. You should see `.agents/skills/agent-link/SKILL.md`. Do not merge with a previous installation.
 
+**Option 3 (Easiest) — Let Codex or Antigravity install it for you.** Paste the repo URL straight into your project chat in either app and approve the installation step:
+
+> Install the `agent-link` skill from https://github.com/xiangningzz/XN-agent-link into this workspace (`.agents/skills/agent-link/`) and run `doctor` to verify both Codex and Antigravity CLIs are ready.
+
 Both apps use the documented workspace location for [Codex skills](https://developers.openai.com/codex/skills/) and [Antigravity skills](https://antigravity.google/docs/skills/). Grant command approval only after checking which model and data the request involves.
 
 ## First run
