@@ -1,4 +1,4 @@
-# Agent Link ｜让 Codex 和反重力互相配合
+# XN-agent-link ｜让 Codex 和反重力互相配合
 
 在 Codex 里说「让反重力独立检查这段代码」，或者在 Antigravity 里说「让 Codex 检查这个方案有没有遗漏」。你可以拿到对方的回答、查看进度，并接着追问。
 
@@ -16,7 +16,7 @@
 
 **方法一，直接安装 Skill 包（推荐）。** 前往页面右侧 **Releases** 下载文件名含 `skill` 的 ZIP 并解压，把里面的 `agent-link` 整个文件夹放到两端共同打开的项目的 `.agents/skills/` 下。目录不存在时可以新建。确认文件路径为 `.agents/skills/agent-link/SKILL.md`。已有同名技能时，先把旧版移到其他位置备份。
 
-**方法二，通过源码安装。** 克隆仓库（`git clone https://github.com/xiangningzz/agent-link.git`）或下载解压 `source` 包后，在仓库目录里运行安装器。把 `../my-project` 换成一个已存在的项目目录。安装器不会覆盖不同版本。
+**方法二，通过源码安装。** 克隆仓库（`git clone https://github.com/xiangningzz/XN-agent-link.git`）或下载解压 `source` 包后，在仓库目录里运行安装器。把 `../my-project` 换成一个已存在的项目目录。安装器不会覆盖不同版本。
 
 Windows PowerShell：
 

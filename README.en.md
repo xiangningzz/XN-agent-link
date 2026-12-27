@@ -1,4 +1,4 @@
-# Agent Link
+# XN-agent-link
 
 **Ask Codex for a second opinion from Antigravity. Send a follow-up back to Antigravity without copying the whole chat.**
 
@@ -18,7 +18,7 @@ A Codex reply comes from a fresh CLI session. Notes stay on disk until read. Nei
 ## Install for one shared project
 
 1. Install Python 3.10+ and the [Codex CLI](https://developers.openai.com/codex/cli/) and [Antigravity CLI](https://antigravity.google/docs/cli/using/). Sign in to each CLI you plan to call. Desktop apps alone may not expose their CLIs.
-2. Review the files. Clone this repository (`git clone https://github.com/xiangningzz/agent-link.git`) or download and extract the **source** archive from **Releases**, then run the commands below from the repository/source folder. Replace `../my-project` with an existing dedicated project that both apps can open. Use a trusted folder. The installer refuses to overwrite a different skill.
+2. Review the files. Clone this repository (`git clone https://github.com/xiangningzz/XN-agent-link.git`) or download and extract the **source** archive from **Releases**, then run the commands below from the repository/source folder. Replace `../my-project` with an existing dedicated project that both apps can open. Use a trusted folder. The installer refuses to overwrite a different skill.
 3. Open that project in both apps. In a new chat, ask for `agent-link` by name. For manual invocation, use `$agent-link` in Codex or `/agent-link` in Antigravity.
 
 **macOS / Linux**
