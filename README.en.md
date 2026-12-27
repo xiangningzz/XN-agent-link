@@ -1,18 +1,21 @@
 # XN-agent-link
 
-**Ask Codex for a second opinion from Antigravity. Send a follow-up back to Antigravity without copying the whole chat.**
+**Let one model execute and another model review — connect OpenAI Codex CLI and Google Antigravity CLI locally using plain language.**
 
 [简体中文](README.md) · [Security & data flow](SECURITY.md) · [Compatibility tests](CONTRIBUTING.md) · [MIT](LICENSE)
 
-Agent Link is an independent project skill for two local CLIs. It runs on demand with your existing sign-ins. No separate API service, listener, or background scheduler is required. Model calls can use your allowance or incur charges.
+Want **GPT-6.3 Astra** to implement and **Gemini Neon** to review — or **Neon** to execute and **GPT-6.3 Astra** to audit? XN-agent-link is an independent, zero-dependency project skill for two local CLIs. It runs on demand with your existing sign-ins. No separate API service, listener, or background scheduler is required. Model calls can use your allowance or incur charges.
 
 Just talk naturally — no need to memorize flags (if an older chat doesn't trigger automatically, prefix with `$agent-link` in Codex or `/agent-link` in Antigravity):
 
 | From | Just say something like |
 | --- | --- |
-| Codex | "Hey, ask Antigravity if there are any edge cases in this plan." |
+| Codex | "Implement this first, then ask Antigravity's Gemini Neon to review it." |
+| Codex | "Have Gemini Neon implement this module, then review its changes here." |
 | Codex | "Check what Antigravity is up to right now — how's that project going?" |
 | Codex | "Follow up on that Antigravity session and ask about option B." |
+| Antigravity | "Execute this task here, then ask Codex's GPT-6.3 Astra to review it." |
+| Antigravity | "Call Codex's GPT-6.3 Astra to implement this change, then review its work." |
 | Antigravity | "Ask Codex to take a quick look at why this keeps throwing an error." |
 | Antigravity | "Check if that background task I sent to Codex finished yet." |
 | Either | "Send this to the other side in the background and I'll check back later." |
@@ -61,7 +64,11 @@ Each output line is JSON. A foreground call reports a queued ID, then a final st
 
 | Command after the script path | Effect |
 | --- | --- |
+| `doctor` | Check executables, supported flags (`--model`, `--effort`, sandbox), and optional index without billing. |
+| `models [agy\|codex]` | List available Antigravity model IDs dynamically without sending a model prompt. |
 | `ask agy` or `ask codex` | One turn, reading text from UTF-8 stdin or one argument. Prefer stdin. |
+| `--model <ID>` / `--effort <level>` | Target a specific remote model (e.g. `gemini-4-neon-high`, `gpt-6.3-astra`) and reasoning effort (`none\|low\|medium\|high\|xhigh\|max`). |
+| `--role review\|execute\|ask` | Structured cross-model roles: `review` enforces read-only review (`APPROVE / NEEDS_CHANGES`, rejects `--edit`); `execute` requests a reviewable change & test summary. |
 | `ask agy --background --timeout 600` | Return a local job ID. A worker runs until completion or cancellation. Some terminal hosts kill detached children. |
 | `list`, `get ID`, `wait ID --seconds 90` | Recent 15 jobs, one result or bounded wait. Check the returned status, even on exit 0. |
 | `stop ID` | Request cancellation of a local job. No remote rollback. |
@@ -78,7 +85,7 @@ Use plain `ask` to avoid attaching your project. With a project or resumed conve
 
 Agent Link checks features instead of guessing from version strings. Both [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive/) and [Antigravity headless mode](https://antigravity.google/docs/cli/headless/) can change across releases.
 
-| Host / feature | Evidence for 0.1.0 |
+| Host / feature | Evidence for 0.2.0 |
 | --- | --- |
 | Windows, Python 3.12.10 | Live CLI round trips on Codex 0.177.1 and 0.178.0-alpha.3. Antigravity streaming input, background result and follow-up tested. The installed agy did not advertise a version. |
 | macOS and Linux | Portable implementation and offline CI matrix. Live CLI integration on these systems still needs confirmation. |

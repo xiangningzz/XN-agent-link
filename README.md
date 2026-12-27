@@ -1,6 +1,6 @@
-# XN-agent-link ｜让 Codex 和反重力互相配合
+# XN-agent-link ｜让 Codex 和反重力跨模型配合（执行 + 审查）
 
-在 Codex 里随口问一句「帮我看看反重力现在在搞什么」「让反重力复核下这个方案」，或者在反重力里说「帮我找 Codex 看一眼这段报错」——不用来回复制聊天记录，直接在本机让两边互相打配合、查进度、接着追问。
+想用 **GPT-6.3 Astra** 写代码、再让 **Gemini Neon** 严格审查？或者让 **Neon** 执行、**6.3 Astra** 把关？不用来回切窗口复制聊天记录，直接在任意一端用自然语言说话——「这个任务你来执行，做完后让 Gemini Neon 审查一遍」「帮我看看反重力现在在搞什么」「调用 Codex 的 GPT-6.3 Astra 来执行，然后你来审查」——即可在本机让两边互相打配合、指定模型、查进度、接着追问。
 
 [English](README.en.md) · [数据与权限](SECURITY.md) · [贡献和测试](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 
@@ -42,20 +42,27 @@ python3 .agents/skills/agent-link/scripts/link.py doctor
 
 | 在哪说 | 直接这么聊就行 |
 | --- | --- |
-| Codex | 「帮我问问反重力，这个方案有没有什么坑？」 |
+| Codex | 「这个任务你先来执行，做完后让反重力的 Gemini Neon 帮我严格审查一遍。」 |
+| Codex | 「调用反重力的 Gemini Neon 来写这个模块，写完后你来帮我做代码审查。」 |
 | Codex | 「帮我看看反重力现在在搞什么，刚才那个项目怎么样了？」 |
 | Codex | 「接着刚才反重力那个对话，帮我再追问一句……」 |
+| 反重力 | 「这个需求你来执行，改完后叫 Codex 的 GPT-6.3 Astra 帮我 review 一遍。」 |
+| 反重力 | 「调用 Codex 的 GPT-6.3 Astra 来执行这个改动，然后你来审查它的代码。」 |
 | 反重力 | 「帮我找 Codex 看一眼，这段代码怎么一直报错？」 |
 | 反重力 | 「帮我看看刚才发给 Codex 的任务跑完没？」 |
 | 任一端 | 「把这个丢给对面后台跑着，回头我再看结果。」 |
-| 反重力 → Codex | 「给 Codex 留句话：下次记得把导出格式核对一下。」 |
-| 原对话 | 「看看有没有新留言？」 |
+| 任一端 | 「给对面留句话：下次记得把导出格式核对一下。」 / 「看看有没有新留言？」 |
 
-如果你习惯直接在终端里测一下联通性，也可以运行（以 PowerShell 为例，多行内容推荐用管道传入）：
+> **跨模型分工怎么运作？**
+> - **本端执行 → 对方审查**：当前窗口先写完并本地自检，再通过 `--role review --model <对方模型>` 让另一端以**严格只读模式**独立挑错，返回 `APPROVE / NEEDS_CHANGES` 结论与逐条问题。
+> - **对方执行 → 本端审查**：经你确认写入目录后，通过 `--role execute --model <对方模型> --cwd <目录> --edit` 调用对方模型落地改动，完成后再由当前窗口独立检查真实文件变更与测试结果，给出审查结论。
+
+如果你习惯直接在终端里测一下联通性或查看可用模型，也可以运行（以 PowerShell 为例，多行内容推荐用管道传入）：
 
 ```powershell
 $link = '.agents/skills/agent-link/scripts/link.py'
-'Reply only with PONG. No tools.' | py -3 -X utf8 $link ask agy
+py -3 -X utf8 $link models agy
+'Reply only with PONG. No tools.' | py -3 -X utf8 $link ask agy --model gemini-4-neon-high
 'Reply only with PONG. No tools.' | py -3 -X utf8 $link ask codex
 py -3 -X utf8 $link list
 ```
@@ -66,8 +73,11 @@ py -3 -X utf8 $link list
 
 | 参数 | 用途 |
 | --- | --- |
-| `doctor` | 检查两端可执行文件和参数，检查可选索引。不会发送模型提问。 |
+| `doctor` | 检查两端可执行文件和参数（含 `--model` / `--effort` 支持），检查可选索引。不会消耗额度。 |
+| `models [agy\|codex]` | 动态列出本机反重力可用模型 ID（不消耗模型额度），方便按名字选用具体模型。 |
 | `ask agy`、`ask codex` | 从 UTF-8 标准输入或单个参数接收任务。默认使用独立目录。 |
+| `--model <ID>`、`--effort <档位>` | 指定对方本次使用的模型（如 `gemini-4-neon-high`、`gpt-6.3-astra`）与推理强度（`none\|low\|medium\|high\|xhigh\|max`）。 |
+| `--role review\|execute\|ask` | 切换协作角色：`review` 强制只读并输出结构化审查结论（禁止叠加 `--edit`）；`execute` 输出变更清单与验证结果便于本端审查。 |
 | `ask agy --background --timeout 600` | 后台执行，返回 12 位任务号。部分终端退出时会同时关闭子进程。 |
 | `list`、`get 任务号`、`wait 任务号 --seconds 90` | 查最近 15 个任务、读结果或等 90 秒。以返回的状态为准。 |
 | `stop 任务号` | 请求停止本入口创建的任务，不撤销已发生的修改。 |
