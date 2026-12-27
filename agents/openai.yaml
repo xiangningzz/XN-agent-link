@@ -1,0 +1,6 @@
+interface:
+  display_name: "Agent Link"
+  short_description: "Connect Codex and Antigravity for explicit local handoffs"
+  default_prompt: "Use $agent-link to check the local CLI setup, then hand off my requested task."
+policy:
+  allow_implicit_invocation: true
