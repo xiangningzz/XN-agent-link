@@ -25,7 +25,9 @@ import local_state as store
 import providers
 from providers import QUIET, Problem
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+ROLES = ("ask", "review", "execute")
+EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 Data = dict[str, Any]
 
 
@@ -94,9 +96,13 @@ def execute(folder: Path, req: Data, meta: Data, cwd: Path, cmd: list[str], payl
     if proc.returncode:
         hint = "CLI_EXIT_" + str(proc.returncode)
         for pattern, reason in [
-            (b"quota|rate.limit|resource.exhausted", "QUOTA"),
+            (b"quota|rate.limit|usage.limit|resource.exhausted", "QUOTA"),
             (b"login required|sign.in|not logged|unauthenticated", "LOGIN"),
             (b"permission denied|access denied", "PERMISSION"),
+            (
+                b"model.{0,40}not found|unknown model|unsupported model|invalid model",
+                "UNSUPPORTED_MODEL",
+            ),
             (b"unknown flag|unexpected argument", "INCOMPATIBLE_CLI"),
         ]:
             if re.search(pattern, err + raw, re.I):
@@ -123,6 +129,15 @@ def validate(req: Data) -> None:
         raise Problem("Use 1 to 20000 UTF-16 code units")
     if not 5 <= req["timeout"] <= 3600:
         raise Problem("Timeout must be 5..3600 seconds")
+    role = req.get("role") or "ask"
+    if role not in ROLES:
+        raise Problem("Role must be ask, review, or execute")
+    if role == "review" and req.get("edit"):
+        raise Problem("Review tasks are read-only; do not combine --role review with --edit")
+    if req.get("model") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", req["model"]):
+        raise Problem("Invalid model identifier")
+    if req.get("effort") and req["effort"] not in EFFORTS:
+        raise Problem("Effort must be one of: " + ", ".join(EFFORTS))
     if req.get("edit") and not req.get("cwd"):
         raise Problem("Editing requires an explicit --cwd")
     if req.get("session") or req.get("project"):
@@ -184,6 +199,9 @@ def launch(req: Data) -> int:
     meta = dict(
         id=folder.name,
         to=req["to"],
+        role=req.get("role") or "ask",
+        model=req.get("model"),
+        effort=req.get("effort"),
         session=req["session"],
         status="queued",
         edit=req["edit"],
@@ -223,9 +241,19 @@ def main() -> int:
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("doctor", help="Check executables and flags without sending a prompt")
+    models_cmd = sub.add_parser("models", help="List available local CLI models without billing")
+    models_cmd.add_argument("target", nargs="?", choices=("codex", "agy"))
     ask = sub.add_parser("ask")
     ask.add_argument("to", choices=("codex", "agy"))
     ask.add_argument("text", nargs="?", help="Default: UTF-8 stdin")
+    ask.add_argument(
+        "--role",
+        choices=ROLES,
+        default="ask",
+        help="Task role: ask (default), review (strict read-only review), execute (scoped execution)",
+    )
+    ask.add_argument("--model", help="Explicit remote model ID (e.g. gemini-4-neon-high)")
+    ask.add_argument("--effort", choices=EFFORTS, help="Explicit reasoning effort level")
     ask.add_argument("--cwd", help="Project directory, relative to workspace")
     ask.add_argument("--edit", action="store_true")
     ask.add_argument("--session", help="Explicit idle Antigravity session ID")
@@ -267,6 +295,14 @@ def main() -> int:
             )
         )
         return 0 if all(v["ready"] for v in info.values()) else 1
+    if args.action == "models":
+        if args.target:
+            info = providers.list_models(args.target, store.home())
+            emit(info)
+            return 0 if info["available"] else 1
+        both = {t: providers.list_models(t, store.home()) for t in ("codex", "agy")}
+        emit(both)
+        return 0 if any(v["available"] for v in both.values()) else 1
     if args.action in {"ask", "leave"} and args.text is None:
         if sys.stdin.isatty():
             raise Problem("Supply text or pipe UTF-8 input")

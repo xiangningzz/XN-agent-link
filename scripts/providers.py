@@ -155,33 +155,127 @@ def describe(target: str, cwd: Path) -> dict[str, Any]:
     try:
         _, info = probe(target, cwd)
         f = info["flags"]
-        result = {
+        result: dict[str, Any] = {
             "ready": info["transport"] != "argv-opt-in",
             "version": info["version"],
             "transport": info["transport"],
+            "model": "--model" in f,
         }
         if target == "agy":
-            result.update(resume="--conversation" in f, project="--project" in f)
+            result.update(
+                resume="--conversation" in f,
+                project="--project" in f,
+                effort="--effort" in f,
+            )
             if not result["ready"]:
                 result["hint"] = (
                     "Upgrade agy for stdin or opt into --allow-argv for non-sensitive prompts"
                 )
         else:
-            result["ignore_user_config"] = "--ignore-user-config" in f
+            result.update(
+                ignore_user_config="--ignore-user-config" in f,
+                effort="--config" in f,
+            )
         return result
     except Problem as exc:
         return {"ready": False, "error": str(exc)}
+
+
+def list_models(target: str, cwd: Path) -> dict[str, Any]:
+    """Query locally advertised model IDs without starting a billable turn."""
+    try:
+        prefix = locate(target)
+    except Problem as exc:
+        return {"provider": target, "available": False, "models": [], "error": str(exc)}
+    if target == "codex":
+        return {
+            "provider": "codex",
+            "available": True,
+            "models": [],
+            "hint": (
+                "Codex CLI does not expose a static model listing command. "
+                "Pass your Codex model slug via --model (or omit --model to use the signed-in default)."
+            ),
+        }
+    try:
+        r = subprocess.run(
+            prefix + ["models"],
+            timeout=15,
+            cwd=cwd,
+            env=clean_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            creationflags=QUIET,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {
+            "provider": target,
+            "available": False,
+            "models": [],
+            "error": f"Cannot run {target} models. Check installation and sign-in",
+        }
+    if r.returncode:
+        return {
+            "provider": target,
+            "available": False,
+            "models": [],
+            "error": f"{target} models failed (exit {r.returncode})",
+        }
+    models: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for raw_line in r.stdout.decode("utf-8", "replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.lower().startswith("fetching "):
+            continue
+        if "\t" in line:
+            model_id, label = (part.strip() for part in line.split("\t", 1))
+        else:
+            parts = line.split(None, 1)
+            model_id = parts[0]
+            label = parts[1].strip() if len(parts) > 1 else model_id
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model_id) and model_id not in seen:
+            seen.add(model_id)
+            models.append({"id": model_id, "label": label})
+    return {"provider": target, "available": True, "models": models}
+
+
+def role_guard(role: str, edit: bool) -> str:
+    if role == "review":
+        return (
+            "Independent review task (read-only). Do not modify files or settings. "
+            "Critically inspect the supplied plan, diff, or workspace for bugs, edge cases, "
+            "regressions, security issues, and missed requirements. Return: "
+            "(1) Verdict (APPROVE or NEEDS_CHANGES), "
+            "(2) Concrete findings ordered by severity with exact file/location, "
+            "(3) Suggested fixes and unverified areas. "
+        )
+    if role == "execute":
+        if edit:
+            return (
+                "Scoped execution task. Implement only the requested changes inside the chosen "
+                "workspace and run relevant verification. Return: "
+                "(1) Changed files, (2) Concise summary of changes, "
+                "(3) Verification commands and outcomes, (4) Open risks or unverified items "
+                "so the caller can independently review your work. "
+            )
+        return (
+            "Read-only execution draft (no file writes permitted). Produce a concrete, "
+            "reviewable implementation plan or exact patch proposal with verification steps "
+            "and open risks. "
+        )
+    return (
+        "Edit only the specified files in the chosen workspace. "
+        if edit
+        else "Read-only task. Do not change files or settings. "
+    )
 
 
 def command(
     req: dict[str, Any], prefix: list[str], info: dict[str, Any]
 ) -> tuple[list[str], bytes]:
     f = info["flags"]
-    guard = (
-        "Edit only the specified files in the chosen workspace. "
-        if req["edit"]
-        else "Read-only task. Do not change files or settings. "
-    )
+    role = str(req.get("role") or "ask")
+    guard = role_guard(role, bool(req["edit"]))
     text = (
         guard
         + (
@@ -190,6 +284,10 @@ def command(
         )
         + req["text"]
     )
+    model = req.get("model")
+    effort = req.get("effort")
+    if model and "--model" not in f:
+        raise Problem(f"Installed {req['to']} does not support --model. No task sent")
     if req["to"] == "codex":
         cmd = prefix + [
             "exec",
@@ -201,6 +299,12 @@ def command(
         ]
         if "--ignore-user-config" in f:
             cmd.append("--ignore-user-config")
+        if model:
+            cmd.extend(["--model", model])
+        if effort:
+            if "--config" not in f:
+                raise Problem("Installed codex does not support reasoning effort override")
+            cmd.extend(["-c", f"model_reasoning_effort={effort}"])
         return cmd + ["-"], text.encode("utf-8")
     cmd = prefix + [
         "--sandbox",
@@ -208,6 +312,12 @@ def command(
         "accept-edits" if req["edit"] else "plan",
         "--disable-slash-commands",
     ]
+    if model:
+        cmd.extend(["--model", model])
+    if effort:
+        if "--effort" not in f:
+            raise Problem("Installed agy does not support --effort. No task sent")
+        cmd.extend(["--effort", effort])
     for key, flag in (("project", "--project"), ("session", "--conversation")):
         if req.get(key):
             if flag not in f:
