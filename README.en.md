@@ -6,12 +6,17 @@
 
 Agent Link is an independent project skill for two local CLIs. It runs on demand with your existing sign-ins. No separate API service, listener, or background scheduler is required. Model calls can use your allowance or incur charges.
 
-| From | Try asking |
+Just talk naturally — no need to memorize flags (if an older chat doesn't trigger automatically, prefix with `$agent-link` in Codex or `/agent-link` in Antigravity):
+
+| From | Just say something like |
 | --- | --- |
-| Codex | Ask Antigravity to review this proposed migration. Send only the SQL below. |
-| Antigravity | Use agent-link to ask Codex for two edge cases in this example. |
-| Either | Start a background review. Give me the job ID, then check its result. |
-| Either | Leave this decision in the local inbox for our next session. |
+| Codex | "Hey, ask Antigravity if there are any edge cases in this plan." |
+| Codex | "Check what Antigravity is up to right now — how's that project going?" |
+| Codex | "Follow up on that Antigravity session and ask about option B." |
+| Antigravity | "Ask Codex to take a quick look at why this keeps throwing an error." |
+| Antigravity | "Check if that background task I sent to Codex finished yet." |
+| Either | "Send this to the other side in the background and I'll check back later." |
+| Either | "Leave a note for my next session: remember to double-check the export format." |
 
 A Codex reply comes from a fresh CLI session. Notes stay on disk until read. Neither feature sends keystrokes into an existing chat. Antigravity follow-ups require a confirmed, idle conversation. The skill cannot supervise unrelated work continuously.
 
