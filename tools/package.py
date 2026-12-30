@@ -27,6 +27,9 @@ SOURCE = (
     "pyproject.toml",
     "tests/fake_cli.py",
     "tests/test_link.py",
+    "tests/test_history.py",
+    "tests/test_handoff.py",
+    "tests/test_relay.py",
     "tools/package.py",
 )
 MARKERS = (
