@@ -28,7 +28,7 @@ import providers
 import relay
 from providers import QUIET, Problem
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 ROLES = ("ask", "review", "execute")
 EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 Data = dict[str, Any]
@@ -264,7 +264,9 @@ def main() -> int:
     ask.add_argument("--effort", choices=EFFORTS, help="Explicit reasoning effort level")
     ask.add_argument("--cwd", help="Project directory, relative to workspace")
     ask.add_argument("--edit", action="store_true")
-    ask.add_argument("--session", help="Explicit idle Antigravity session ID")
+    ask.add_argument("--session", help="Already paired conversation ID")
+    ask.add_argument("--window", help="Resolve a named existing conversation, pair and send")
+    ask.add_argument("--in-project", help="Restrict --window to a project name or ID")
     ask.add_argument("--project", help="Antigravity project ID")
     ask.add_argument("--background", action="store_true")
     ask.add_argument(
@@ -293,7 +295,7 @@ def main() -> int:
     if args.action == "ask":
         if not args.new:
             return relay.forward(args, store.home())
-        if args.return_to or args.session:
+        if args.return_to or args.session or args.window is not None or args.in_project is not None:
             raise Problem("Do not combine --new with an existing destination or return route")
     if args.action == "handoff":
         return handoff.handle(args, store.workspace(), store.home())

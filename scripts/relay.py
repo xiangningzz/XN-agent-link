@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import uuid
 from contextlib import ExitStack
 from pathlib import Path
@@ -130,12 +131,16 @@ def bind(home: Path, target: str, sid: str, disable: bool = False) -> None:
         if target == "agy":
             (app.QUEUE / (sid + ".bound")).unlink(missing_ok=True)
         return
-    row = check_session(target, sid)
+    save_route(home, target, sid, check_session(target, sid), automatic=False)
+
+
+def save_route(home: Path, target: str, sid: str, row: Data, *, automatic: bool) -> None:
+    path = linked(home, target, sid)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if target == "agy":
         app.QUEUE.mkdir(parents=True, exist_ok=True, mode=0o700)
         app.atomic(app.QUEUE / (sid + ".bound"), {"session": sid})
-    app.atomic(path, {"session": sid, "project": row.get("project")})
+    app.atomic(path, {"session": sid, "project": row.get("project"), "automatic": automatic})
 
 
 def require_binding(home: Path, target: str, sid: str) -> Data:
@@ -362,12 +367,75 @@ def destination(home: Path, target: str, session: str | None) -> str:
     if session:
         linked(home, target, session)
         return session
-    matches = [
-        p.stem.removeprefix(target + "-") for p in (home / "routes").glob(target + "-*.json")
-    ]
+    routes = list((home / "routes").glob(target + "-*.json"))
+    # Older bindings predate the automatic flag. A named request never changes the default.
+    manual = [p for p in routes if not app.read(p).get("automatic")]
+    matches = [p.stem.removeprefix(target + "-") for p in manual or routes]
     if len(matches) != 1:
         raise Problem("Select exactly one existing paired window. No new session started")
     return matches[0]
+
+
+def window_matches(target: str, hint: str, project: str | None) -> list[Data]:
+    """Resolve metadata without reading messages or choosing the newest duplicate."""
+
+    def norm(value: str) -> str:
+        return "".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+    key = norm(hint)
+    if not key or (project is not None and not norm(project)):
+        raise Problem("Supply an explicit window title, title fragment or ID")
+    warnings: list[str] = []
+    catalog = hist.codex_catalog if target == "codex" else hist.agy_catalog
+    records = catalog(False, warnings)
+    by_id = bool(app.ID.fullmatch(key))
+    if warnings and not by_id:
+        raise Problem("Incomplete window index. Check permissions or use an exact window ID")
+    available = [
+        r
+        for r in records.values()
+        if not r.get("_excluded")
+        and not r.get("archived")
+        and app.ID.fullmatch(r["id"])
+        and (not project or norm(str(r.get("project") or "")) == norm(project))
+    ]
+    if by_id:
+        return [r for r in available if r["id"] == key]
+    exact = [r for r in available if norm(r["title"]) == key]
+    if exact:
+        return exact
+    if len(key) < 2 or not any(c.isalnum() for c in key):
+        raise Problem("Use a more specific title fragment")
+    return [
+        r
+        for r in available
+        if key in norm(r["title"]) or (len(key) >= 8 and r["id"].startswith(key))
+    ]
+
+
+def prepare_named(home: Path, target: str, row: Data, return_to: str | None) -> list[str]:
+    """Validate both ends first. Only a user's addressed request can add a pairing."""
+    routes = [(target, row["id"])]
+    if return_to:
+        routes.append((inverse(target), return_to))
+    pending = []
+    with store.lock("named-pairing", home):
+        for name, sid in routes:
+            path = linked(home, name, sid)
+            exists = path.is_file()
+            current = require_binding(home, name, sid) if exists else check_session(name, sid)
+            if name == target:
+                if any(current.get(k) != row.get(k) for k in ("id", "title", "project")):
+                    raise Problem("Window changed during selection. No message sent")
+                if current["busy"]:
+                    raise Problem("Target is busy. No message sent")
+            if not exists:
+                pending.append((name, sid, current))
+        if (target == "agy" or return_to) and not healthy():
+            raise Problem("App relay offline; no request sent")
+        for name, sid, current in pending:
+            save_route(home, name, sid, current, automatic=True)
+    return [name for name, _, _ in pending]
 
 
 def forward(args: argparse.Namespace, home: Path) -> int:
@@ -379,7 +447,13 @@ def forward(args: argparse.Namespace, home: Path) -> int:
         )
     args.action = "send"
     args.target = args.to
-    args.session = destination(home, args.to, args.session)
+    if getattr(args, "window", None) is not None:
+        if args.session is not None:
+            raise Problem("Specify --window or --session, not both")
+    else:
+        if getattr(args, "in_project", None) is not None:
+            raise Problem("--in-project requires --window")
+        args.session = destination(home, args.to, args.session)
     args.text = getattr(args, "text", None) or getattr(args, "message", None)
     if args.text is None:
         if sys.stdin.isatty():
@@ -468,21 +542,38 @@ def handle(args: argparse.Namespace, home: Path) -> int:
     text = args.text if args.text is not None else sys.stdin.buffer.read(65536).decode("utf-8-sig")
     if not text.strip() or len(text) > 9000 or "\x00" in text or not 10 <= args.timeout <= 3600:
         raise Problem("Use 1..9000 characters and 10..3600 seconds per leg")
-    if args.return_to:
-        if not args.background:
-            raise Problem(
-                "Use --background for automatic return. Foreground calls already return the answer"
+    if args.return_to and not args.background:
+        raise Problem(
+            "Use --background for automatic return. Foreground calls already return the answer"
+        )
+    paired = []
+    if getattr(args, "window", None) is not None:
+        choices = window_matches(args.target, args.window, getattr(args, "in_project", None))
+        if len(choices) != 1:
+            emit(
+                {
+                    "status": "ambiguous" if choices else "not_found",
+                    "sent": False,
+                    "matched": len(choices),
+                    "candidates": [hist.display(r) for r in choices[:6]],
+                }
             )
-        require_binding(home, inverse(args.target), args.return_to)
-    if require_binding(home, args.target, args.session)["busy"]:
-        raise Problem("Target is busy. No message sent")
-    if (args.target == "agy" or args.return_to) and not healthy():
-        raise Problem("App relay offline; no request sent")
+            return 1
+        args.session = choices[0]["id"]
+        paired = prepare_named(home, args.target, choices[0], args.return_to)
+    else:
+        if args.return_to:
+            require_binding(home, inverse(args.target), args.return_to)
+        if require_binding(home, args.target, args.session)["busy"]:
+            raise Problem("Target is busy. No message sent")
+        if (args.target == "agy" or args.return_to) and not healthy():
+            raise Problem("App relay offline; no request sent")
     folder = jobs / uuid.uuid4().hex[:16]
     folder.mkdir(parents=True, mode=0o700)
     meta = dict(
         id=folder.name,
         to=args.target,
+        auto_paired=paired,
         session=args.session,
         return_to=args.return_to,
         timeout=args.timeout,
