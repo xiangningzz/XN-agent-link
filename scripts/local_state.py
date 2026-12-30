@@ -1,4 +1,5 @@
 """Per-workspace storage, advisory locks, and an optional read-only desktop adapter."""
+# ruff: noqa: UP017  -- Python 3.10
 
 from __future__ import annotations
 
@@ -148,9 +149,9 @@ def mail(action: str, text: str = "", key: str = "") -> Any:
 
 
 @contextmanager
-def lock(name: str) -> Iterator[None]:
+def lock(name: str, base: Path | None = None) -> Iterator[None]:
     # Process-owned locks release on exit, even after a crash.
-    directory = home() / "locks"
+    directory = (base or home()) / "locks"
     private(directory)
     path = directory / (hashlib.sha256(name.encode()).hexdigest() + ".lock")
     with path.open("a+b") as stream:

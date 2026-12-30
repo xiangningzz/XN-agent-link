@@ -21,11 +21,14 @@ from typing import Any
 if sys.version_info < (3, 10):
     sys.exit("Agent Link requires Python 3.10+")
 
+import conversation_history
+import handoff
 import local_state as store
 import providers
+import relay
 from providers import QUIET, Problem
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 ROLES = ("ask", "review", "execute")
 EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 Data = dict[str, Any]
@@ -240,11 +243,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Local Codex ↔ Antigravity handoff")
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="action", required=True)
+    conversation_history.register(sub)
+    handoff.register(sub)
+    relay.register(sub)
     sub.add_parser("doctor", help="Check executables and flags without sending a prompt")
     models_cmd = sub.add_parser("models", help="List available local CLI models without billing")
     models_cmd.add_argument("target", nargs="?", choices=("codex", "agy"))
     ask = sub.add_parser("ask")
     ask.add_argument("to", choices=("codex", "agy"))
+    ask.add_argument("--new", action="store_true", help="Explicitly allow a new CLI session")
+    ask.add_argument("--return-to", metavar="ORIGIN_ID")
     ask.add_argument("text", nargs="?", help="Default: UTF-8 stdin")
     ask.add_argument(
         "--role",
@@ -277,7 +285,18 @@ def main() -> int:
         if action == "wait":
             command.add_argument("--seconds", type=int, default=90)
     args = parser.parse_args()
+    if args.action in {"threads", "history", "focus"}:
+        return conversation_history.handle(args)
     store.private(store.home())
+    if args.action in {"relay", "send", "receipt", "_deliver"}:
+        return relay.handle(args, store.home())
+    if args.action == "ask":
+        if not args.new:
+            return relay.forward(args, store.home())
+        if args.return_to or args.session:
+            raise Problem("Do not combine --new with an existing destination or return route")
+    if args.action == "handoff":
+        return handoff.handle(args, store.workspace(), store.home())
     if args.action == "doctor":
         info = {t: providers.describe(t, store.home()) for t in ("codex", "agy")}
         try:
@@ -288,6 +307,8 @@ def main() -> int:
         emit(
             dict(
                 version=VERSION,
+                live_listener=relay.healthy(),
+                paired_windows=len(list((store.home() / "routes").glob("*.json"))),
                 os=platform.system(),
                 python=platform.python_version(),
                 providers=info,

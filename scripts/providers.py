@@ -44,6 +44,7 @@ def find_executable(name: str) -> Path | None:
         if os.getenv("LOCALAPPDATA"):
             local_app = Path(os.environ["LOCALAPPDATA"])
             dirs += [
+                local_app / "agy" / "bin",
                 local_app / "Programs" / "Antigravity" / "bin",
                 local_app / "Antigravity" / "bin",
             ]
@@ -140,7 +141,7 @@ def probe(target: str, cwd: Path) -> tuple[list[str], dict[str, Any]]:
 
     info = capabilities(target, query(["exec", "--help"] if target == "codex" else ["--help"]))
     version = "not advertised"
-    if target == "codex" or "--version" in info["flags"]:
+    if target in ("codex", "agy"):
         try:
             match = re.search(r"\b\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?\b", query(["--version"]))
             if match:
@@ -194,7 +195,7 @@ def list_models(target: str, cwd: Path) -> dict[str, Any]:
             "models": [],
             "hint": (
                 "Codex CLI does not expose a static model listing command. "
-                "Pass your Codex model slug via --model (or omit --model to use the signed-in default)."
+                "Use --model to select a Codex model for a new session."
             ),
         }
     try:
