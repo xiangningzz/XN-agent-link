@@ -1,5 +1,7 @@
 # Contributing to Agent Link
 
+When testing live delivery, use two consenting idle test conversations. Test both directions, exact message tokens, busy rejection and a single ACK. Do not open another chat to work around an unavailable destination. Use synthetic data and keep all local state, pairings, third-party binaries, sidecar configs and receipts outside the release package. Review the listener independently before enabling it.
+
 Use synthetic prompts and isolated directories. No account is required for the test suite. Run from the repository root with Python 3.10 or newer:
 
 ```sh

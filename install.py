@@ -16,6 +16,10 @@ FILES = (
     "LICENSE",
     "agents/openai.yaml",
     "scripts/link.py",
+    "scripts/conversation_history.py",
+    "scripts/handoff.py",
+    "scripts/relay.py",
+    "scripts/app_listener.py",
     "scripts/providers.py",
     "scripts/local_state.py",
 )
