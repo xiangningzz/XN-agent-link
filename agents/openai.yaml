@@ -1,6 +1,6 @@
 interface:
   display_name: "XN-agent-link"
-  short_description: "Connect Codex and Antigravity for cross-model execute/review and local handoffs"
-  default_prompt: "Use $agent-link to check the local CLI setup, then hand off or cross-model review my requested task."
+  short_description: "Check progress, read selected chats and review changes across Codex and Antigravity"
+  default_prompt: "Use $agent-link to check what the other side is doing and report any blockers."
 policy:
   allow_implicit_invocation: true
