@@ -42,6 +42,10 @@ python3 .agents/skills/agent-link/scripts/link.py doctor
 
 ## 原窗口互相唤醒和回传
 
+**点名即可沟通。** 例如「帮我跟反重力的收益插件窗口说，继续查昨天的统计差异」。助手会查找已有窗口，目标唯一时自动配对并发信，保留原有默认配对。后续追问沿用这次的窗口。只查进度或看历史不会新增配对。首次使用仍要准备好下方的 CLI 与桌面监听器。
+
+助手可以用 `ask agy --window '收益插件'` 或 `ask codex --window '窗口名'` 并从标准输入接收消息。支持完整标题、唯一标题片段或完整 ID，优先精确匹配。可用 `--in-project` 限定项目名或 ID。有多个候选、目标忙碌或目标缺失时不会猜测或改发。用户明确要求后台回传时，配合 `--background --return-to 发起窗口ID` 自动配好回传路径。
+
 例如「把刚才的导出问题交给反重力那个窗口审查，做完直接告诉我」。不新开会话，不需要操作屏幕。目标会话里会有消息与回复，应用本身也可能显示通知。无需另开中转对话。后台工作不会让已经退出的电脑或已关闭的反重力 App 启动。
 
 **准备环境**。双向使用建议安装 Python 3.10+、[Codex CLI](https://developers.openai.com/codex/cli/)、[Antigravity CLI](https://antigravity.google/docs/cli/using/) 和反重力桌面 App。确认对应账号已登录。发行包不包含第三方二进制文件。Codex 原窗口使用 `codex exec resume`，反重力桌面窗口通过官方 [Sidecar 和 agentapi](https://antigravity.google/docs/sidecars/) 发信。反重力 CLI 用于独立 CLI 任务、模型选择与自检，无法单独唤醒任意 App 对话。Windows 常见路径为用户主目录下的 `.local/bin/agy.exe`。终端找不到时先检查 `agy --version`、`codex --version`，按下文指定绝对路径。安装后重启终端。
@@ -116,6 +120,8 @@ py -3 -X utf8 $link models agy
 'Reply only with PONG. No tools.' | py -3 -X utf8 $link ask codex
 py -3 -X utf8 $link list
 ```
+
+手动 `relay bind` 可用来设定默认窗口。点名发送无需提前执行这一步。自动配对保留在本项目，可用 `relay unbind` 解除。
 
 ## 让对方在任务完成时接手
 

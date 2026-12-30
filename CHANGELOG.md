@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 · 2026-12-31
+
+- Added automatic pairing for explicitly named requests in both directions, disambiguation by project, and on-demand pairing of the requested return path. Existing manual default routes are preserved.
+
 ## 0.3.0 · 2026-12-31
 
 - Added opt-in, GUI-free delivery to paired existing Codex and Antigravity App windows using Codex resume and an Antigravity sidecar. Added correlated receipts, one-time background return, pairing, unpairing, listener installation and shutdown.

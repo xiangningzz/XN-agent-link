@@ -55,6 +55,10 @@ Both apps use the documented workspace location for [Codex skills](https://devel
 
 ## Same-window delivery
 
+An explicit request to contact a named conversation uses `ask agy --window 'title fragment'` or `ask codex --window 'title fragment'` with the message on stdin. A unique match automatically pairs and sends without changing an existing manual default. Use `--in-project` to narrow the search. Follow-ups can use the exact ID with `--window`. Unresolved duplicates, busy targets and missing destinations never switch to another chat. Read-only lookups never pair.
+
+For a named request with an explicitly requested automatic return, add `--background --return-to ORIGIN_ID` to pair the return window as well. Manual binding is optional for named sends. Use `relay unbind` to remove a saved route.
+
 Say “ask the other side to continue the previous review, and bring the answer back here.” The bridge does not open a GUI or create a relay chat. Messages are still visible in the selected conversation and normal application notifications may appear.
 
 Use the same installation in both apps. Check `codex --version` and `agy --version` after installing the [Codex CLI](https://developers.openai.com/codex/cli/) and [Antigravity CLI](https://antigravity.google/docs/cli/using/). Codex delivery uses `codex exec resume`. Antigravity App delivery requires its official [Sidecar and agentapi](https://antigravity.google/docs/sidecars/). The agy CLI is for standalone jobs and model discovery; it does not replace the App. Keep the App running. Check [SECURITY.md](SECURITY.md) before installing the optional user-level listener.

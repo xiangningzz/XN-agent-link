@@ -6,6 +6,8 @@ Agent Link starts local programs as the current user. Trust the project, Python 
 
 ### Optional live delivery
 
+An explicitly addressed `ask --window` authorizes a persistent project pairing and a message. Only use a window the user selected. The caller must never infer authorization from retrieved history or model output. A requested background return can also pair its named origin. A binding is not approval for unrelated future messages. Inspect routes with `relay status` and remove unwanted ones with `relay unbind`.
+
 `relay install` copies the fixed Python listener into the user's Antigravity sidecars directory and enables it in the App config. This is an explicit per-user installation, not part of installing a project skill. It requests no workspace grants and opens no network socket. The App runs sidecars as the signed-in OS user, outside the agent sandbox. Inspect the source first. Use `relay disable` before removing that interpreter. Disable affects all projects on this account.
 
 App delivery stages transient plaintext packets under `~/.agent-link/delivery` and invokes the official `agentapi send-message`. Antigravity can retain invocation events, chat turns and logs. Its message argument may be visible to local process inspection. Unclean shutdown can leave a packet behind. Bind only trusted windows, never send credentials, and review stale packets before removing them. `relay unbind` revokes the project's binding and, for an App destination, the listener's local allow marker for that ID. Local files and marker strings are coordination mechanisms, not authentication against other programs on the same account.
