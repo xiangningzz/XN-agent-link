@@ -233,6 +233,124 @@ class LiveRouting(unittest.TestCase):
         with patch.dict(os.environ, {"AGENT_LINK_CHILD": "1"}), self.assertRaises(relay.Problem):
             self.call("send", "agy", self.sid, "test")
 
+    def ask_named(self, target="agy", hint="收益插件", **options):
+        request = dict(
+            to=target,
+            window=hint,
+            session=None,
+            message="请核对",
+            role="ask",
+            timeout=20,
+            background=False,
+            return_to=None,
+        )
+        args = argparse.Namespace(**{**request, **options})
+        with redirect_stdout(io.StringIO()) as output:
+            code = relay.forward(args, self.home)
+        return code, json.loads(output.getvalue().splitlines()[-1])
+
+    def test_auto_bind_both_directions_and_reuse(self):
+        self.row["title"] = "修复 X 收益插件 Bug"
+        entries = {self.sid: self.row}
+        inbox: list[relay.Data] = []
+
+        def respond(sid, text, *unused):
+            self.assertEqual(sid, self.sid)
+            key = text.split("]")[0].split()[-1]
+            inbox.append(
+                dict(seq=len(inbox) + 1, role="assistant", text="AL-" + key + "-RESULT OK")
+            )
+
+        with (
+            patch.object(relay.hist, "agy_catalog", return_value=entries),
+            patch.object(relay.hist, "codex_catalog", return_value=entries),
+            patch.object(relay, "messages", side_effect=lambda *_: list(inbox)),
+            patch.object(relay, "push_app", side_effect=respond) as a,
+            patch.object(relay, "push_codex", side_effect=respond) as c,
+            patch.object(time, "sleep"),
+        ):
+            for name in ("agy", "codex"):
+                code, result = self.ask_named(name, "x收益插件")
+                self.assertEqual((code, result["status"], result["answer"]), (0, "done", "OK"))
+                self.assertEqual(result["auto_paired"], [name])
+                self.assertEqual(self.ask_named(name, self.sid)[1]["auto_paired"], [])
+                self.assertEqual(relay.destination(self.home, name, None), self.sid)
+            self.assertEqual((a.call_count, c.call_count), (2, 2))
+
+    def test_duplicate_or_missing_name_never_dispatches(self):
+        self.row["title"] = "收益插件"
+        entries = {
+            self.sid: self.row,
+            self.other: dict(self.row, id=self.other, project="other", busy=True),
+        }
+        with (
+            patch.object(relay.hist, "agy_catalog", return_value=entries),
+            patch.object(relay, "run") as run,
+        ):
+            result = self.ask_named()[1]
+            self.assertEqual(result["status"], "ambiguous")
+            self.assertFalse(result["sent"])
+            self.assertEqual(len(result["candidates"]), 2)
+            self.assertEqual(self.ask_named(hint="不存在的窗口")[1]["status"], "not_found")
+            self.assertFalse((self.home / "routes").exists())
+            run.assert_not_called()
+            self.assertEqual(relay.window_matches("agy", "收益插件", "test"), [self.row])
+
+    def test_original_default_is_not_hijacked(self):
+        self.call("relay", "bind", "agy", self.sid)
+        self.row.update(id=self.other, title="另一个窗口")
+        self.assertEqual(relay.prepare_named(self.home, "agy", self.row, None), ["agy"])
+        self.assertEqual(relay.destination(self.home, "agy", None), self.sid)
+        self.assertTrue(relay.linked(self.home, "agy", self.other).is_file())
+
+    def test_no_binding_when_offline_busy_or_mismatched(self):
+        self.row["title"] = "收益插件"
+        with (
+            patch.object(relay.hist, "agy_catalog", return_value={self.sid: self.row}),
+            patch.object(relay, "run") as run,
+        ):
+            with (
+                patch.object(relay, "healthy", return_value=False),
+                self.assertRaises(relay.Problem),
+            ):
+                self.ask_named()
+            self.row["busy"] = True
+            with self.assertRaises(relay.Problem):
+                self.ask_named()
+            self.row["busy"] = False
+            with self.assertRaises(relay.Problem):
+                relay.prepare_named(self.home, "agy", dict(self.row, project="changed"), None)
+            with self.assertRaises(relay.Problem):
+                self.ask_named(session=self.sid)
+            with self.assertRaises(relay.Problem):
+                self.ask_named(message="  ")
+            self.assertFalse((self.home / "routes").exists())
+            run.assert_not_called()
+
+    def test_async_return_binds_only_specified_source(self):
+        self.row["title"] = "收益插件"
+        with (
+            patch.object(relay.hist, "agy_catalog", return_value={self.sid: self.row}),
+            patch.object(relay.subprocess, "Popen") as proc,
+        ):
+            proc.return_value.stdin = io.BytesIO()
+            code, result = self.ask_named(background=True, return_to=self.other)
+            self.assertEqual((code, result["auto_paired"]), (0, ["agy", "codex"]))
+            self.assertEqual(result["return_to"], self.other)
+            self.assertTrue(relay.linked(self.home, "codex", self.other).is_file())
+            self.assertTrue((app.QUEUE / (self.sid + ".bound")).is_file())
+            proc.assert_called_once()
+
+    def test_incomplete_index_does_not_guess(self):
+        def incomplete(_, warnings):
+            warnings.append("incomplete")
+            return {self.sid: dict(self.row, title="收益插件")}
+
+        with patch.object(relay.hist, "agy_catalog", side_effect=incomplete):
+            with self.assertRaises(relay.Problem):
+                self.ask_named()
+            self.assertEqual(relay.window_matches("agy", self.sid, None)[0]["id"], self.sid)
+
 
 if __name__ == "__main__":
     unittest.main()
