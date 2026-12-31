@@ -351,6 +351,236 @@ class LiveRouting(unittest.TestCase):
                 self.ask_named()
             self.assertEqual(relay.window_matches("agy", self.sid, None)[0]["id"], self.sid)
 
+    def test_codex_live_edit_validation_and_command(self):
+        proj = self.root / "proj"
+        proj.mkdir()
+        with (
+            patch.object(
+                relay.providers,
+                "probe",
+                return_value=(["codex"], {"flags": {"--config", "--sandbox"}}),
+            ),
+            patch.object(relay.subprocess, "Popen") as popen,
+        ):
+            _, err_path = relay.push_codex(
+                self.sid, "apply fix", self.root, edit=True, thread_cwd=str(proj)
+            )
+            cmd = popen.call_args.args[0]
+            self.assertIn("workspace-write", cmd)
+            self.assertIn('approval_policy="never"', cmd)
+            self.assertIn("-C", cmd)
+            self.assertEqual(cmd[-3:], ["resume", self.sid, "-"])
+            self.assertEqual(popen.call_args.kwargs["cwd"], proj.resolve())
+            err_path.unlink(missing_ok=True)
+        # Missing workspace or unsupported --config must fail closed for --edit.
+        with (
+            patch.object(
+                relay.providers, "probe", return_value=(["codex"], {"flags": {"--config"}})
+            ),
+            self.assertRaises(relay.Problem),
+        ):
+            relay.push_codex(self.sid, "apply fix", self.root, edit=True, thread_cwd=None)
+        with (
+            patch.object(relay.providers, "probe", return_value=(["codex"], {"flags": set()})),
+            self.assertRaises(relay.Problem),
+        ):
+            relay.push_codex(self.sid, "apply fix", self.root, edit=True, thread_cwd=str(proj))
+        # Reject --edit on agy (both ask and send) and on --role review.
+        self.call("relay", "bind", "agy", self.sid)
+        with self.assertRaises(relay.Problem):
+            self.call("send", "agy", self.sid, "--edit", "write file")
+        with self.assertRaises(relay.Problem):
+            relay.forward(
+                argparse.Namespace(to="agy", edit=True, role="ask", session=self.sid, message="x"),
+                self.home,
+            )
+        with self.assertRaises(relay.Problem):
+            relay.forward(
+                argparse.Namespace(
+                    to="codex", edit=True, role="review", session=self.sid, message="x"
+                ),
+                self.home,
+            )
+
+    def test_codex_active_writer_fallback_and_return_leg(self):
+        proj = self.root / "proj"
+        proj.mkdir()
+        self.row["_cwd"] = str(proj)
+        self.call("relay", "bind", "codex", self.sid)
+        self.call("relay", "bind", "agy", self.other)
+
+        class FakeProc:
+            def __init__(self, rc: int) -> None:
+                self.returncode = rc
+
+            def poll(self) -> int:
+                return self.returncode
+
+        def active_writer_popen(cmd, **kwargs):
+            err = kwargs.get("stderr")
+            if err is not None:
+                err.write(b"Error: thread/resume failed: thread x already has an active writer\n")
+                err.flush()
+            return FakeProc(1)
+
+        # Forward leg queued into open Codex Desktop window.
+        folder = self.home / "deliveries" / ("c" * 16)
+        folder.mkdir(parents=True)
+        relay.heartbeat(
+            folder,
+            {
+                "id": folder.name,
+                "to": "codex",
+                "session": self.sid,
+                "return_to": None,
+                "edit": True,
+                "timeout": 120,
+            },
+            "queued",
+        )
+        ticks = iter([0.0, 0.1, 0.2, 0.3, 1.0, 2.0, 25.0, 30.0])
+        with (
+            patch.object(
+                relay.providers, "probe", return_value=(["codex"], {"flags": {"--config"}})
+            ),
+            patch.object(relay.subprocess, "Popen", side_effect=active_writer_popen),
+            patch.object(relay, "messages", return_value=[]),
+            patch.object(relay, "_queued_pending", return_value=True),
+            patch.object(
+                relay, "queue_codex", return_value=(True, "Queued message " + self.sid, self.sid)
+            ),
+            patch.object(relay.time, "monotonic", side_effect=lambda: next(ticks, 50.0)),
+            patch.object(relay.time, "sleep"),
+        ):
+            self.assertEqual(relay.run(self.home, folder, "fix module"), 0)
+        rep = relay.report(folder)
+        self.assertEqual(rep["status"], "queued_in_app")
+        self.assertEqual(rep["transport"], "codex-queue")
+        self.assertEqual(rep["queued_message_id"], self.sid)
+        self.assertFalse((folder / "codex_stderr.log").exists())
+
+        # Return leg queued into open Codex Desktop window preserves answer + return_queued_in_app.
+        folder2 = self.home / "deliveries" / ("d" * 16)
+        folder2.mkdir(parents=True)
+        relay.heartbeat(
+            folder2,
+            {
+                "id": folder2.name,
+                "to": "agy",
+                "session": self.other,
+                "return_to": self.sid,
+                "timeout": 15,
+            },
+            "queued",
+        )
+        msg_calls = [
+            [],
+            [{"role": "assistant", "seq": 2, "text": f"AL-{folder2.name}-RESULT done-body"}],
+            [],
+            [],
+            [],
+        ]
+        # Short timeout (<20s) still pending in queue must report return_queued_in_app, not failed.
+        ticks2 = iter([0.0, 0.1, 0.2, 0.3, 1.0, 2.0, 2.1, 2.2, 2.3, 3.0, 4.0, 20.0])
+        with (
+            patch.object(relay, "check_session", side_effect=lambda t, s: dict(self.row, id=s)),
+            patch.object(relay, "push_app"),
+            patch.object(relay.providers, "probe", return_value=(["codex"], {"flags": set()})),
+            patch.object(relay.subprocess, "Popen", side_effect=active_writer_popen),
+            patch.object(
+                relay, "messages", side_effect=lambda *_: msg_calls.pop(0) if msg_calls else []
+            ),
+            patch.object(relay, "_queued_pending", return_value=True),
+            patch.object(
+                relay, "queue_codex", return_value=(True, "Queued message " + self.sid, self.sid)
+            ),
+            patch.object(relay.time, "monotonic", side_effect=lambda: next(ticks2, 50.0)),
+            patch.object(relay.time, "sleep"),
+        ):
+            self.assertEqual(relay.run(self.home, folder2, "check export"), 0)
+        rep2 = relay.report(folder2)
+        self.assertEqual(rep2["status"], "return_queued_in_app")
+        self.assertEqual(rep2["answer"], "done-body")
+
+    def test_codex_fail_fast_and_queue_sqlite_lookup(self):
+        import sqlite3
+        from contextlib import closing
+
+        cx = self.root / "codex_home"
+        cx.mkdir()
+        with closing(sqlite3.connect(cx / "queue_2.sqlite")) as db:
+            db.execute("create table queued_items(id text primary key)")
+            db.execute("insert into queued_items values(?)", (self.sid,))
+            db.commit()
+        with patch.dict(os.environ, {"CODEX_HOME": str(cx)}):
+            self.assertTrue(relay._queued_pending(self.sid))
+            self.assertFalse(relay._queued_pending(self.other))
+
+        # Non-zero exit without active-writer error fails fast with redacted detail.
+        self.call("relay", "bind", "codex", self.sid)
+        folder = self.home / "deliveries" / ("e" * 16)
+        folder.mkdir(parents=True)
+        relay.heartbeat(
+            folder,
+            {
+                "id": folder.name,
+                "to": "codex",
+                "session": self.sid,
+                "return_to": None,
+                "timeout": 120,
+            },
+            "queued",
+        )
+
+        class FailProc:
+            def poll(self) -> int:
+                return 2
+
+        def fail_popen(cmd, **kwargs):
+            err = kwargs.get("stderr")
+            if err is not None:
+                err.write(b"fatal: token=secret_value_12345\n")
+                err.flush()
+            return FailProc()
+
+        with (
+            patch.object(relay.providers, "probe", return_value=(["codex"], {"flags": set()})),
+            patch.object(relay.subprocess, "Popen", side_effect=fail_popen),
+            patch.object(relay, "messages", return_value=[]),
+            patch.object(relay.time, "sleep"),
+        ):
+            self.assertEqual(relay.run(self.home, folder, "ping"), 1)
+        rep = relay.report(folder)
+        self.assertEqual(rep["status"], "unconfirmed")
+        self.assertNotIn("secret_value_12345", rep["error"])
+        self.assertFalse((folder / "codex_stderr.log").exists())
+
+    def test_background_body_file_cleanup_on_deliver_and_launch_failure(self):
+        self.call("relay", "bind", "agy", self.sid)
+        with patch.object(relay.subprocess, "Popen", side_effect=OSError("spawn failed")):
+            code, data = self.call("send", "agy", self.sid, "--background", "hello")
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "failed")
+        folder = self.home / "deliveries" / data["id"]
+        self.assertFalse((folder / "body.txt").exists())
+
+        # _deliver reads body.txt and unlinks it even if run() returns.
+        key = "f" * 16
+        f2 = self.home / "deliveries" / key
+        f2.mkdir(parents=True)
+        (f2 / "body.txt").write_text("payload text", encoding="utf8")
+        seen: list[str] = []
+
+        def fake_run(_home, _folder, body):
+            seen.append(body)
+            return 0
+
+        with patch.object(relay, "run", side_effect=fake_run):
+            code2 = relay.handle(self.parser.parse_args(["_deliver", key]), self.home)
+        self.assertEqual(code2, 0)
+        self.assertEqual(seen, ["payload text"])
+        self.assertFalse((f2 / "body.txt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

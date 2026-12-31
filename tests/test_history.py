@@ -411,6 +411,42 @@ class HistoryTests(unittest.TestCase):
         self.assertNotIn("1234567890abcdef", redacted)
         self.assertNotIn("eyJhbGciOi", redacted)
 
+    def test_codex_catalog_keeps_cwd_internal_and_log_fast_skip_caches(self):
+        warnings: list[str] = []
+        catalog = hist.codex_catalog(False, warnings)
+        self.assertEqual(catalog["one"]["_cwd"], "/demo")
+        self.assertNotIn("_cwd", hist.display(catalog["one"]))
+
+        rollout = self.base / "rollout-fast.jsonl"
+        rollout.write_text(
+            json.dumps({"type": "session_meta", "payload": {"id": "fast"}})
+            + "\n"
+            + json.dumps({"type": "response_item", "payload": {"blob": "x" * 4096}})
+            + "\n"
+            + json.dumps(
+                {"type": "event_msg", "payload": {"type": "agent_message", "message": "first"}}
+            )
+            + "\n",
+            encoding="utf8",
+        )
+        first = hist.codex_log(rollout, "fast", False)
+        second = hist.codex_log(rollout, "fast", False)
+        self.assertEqual([m["text"] for m in first], ["first"])
+        self.assertEqual(second, first)
+        # Appending a new line changes size and invalidates the cache.
+        with rollout.open("a", encoding="utf8") as stream:
+            stream.write(
+                json.dumps(
+                    {
+                        "type": "event_msg",
+                        "payload": {"type": "agent_message", "message": "second"},
+                    }
+                )
+                + "\n"
+            )
+        third = hist.codex_log(rollout, "fast", False)
+        self.assertEqual([m["text"] for m in third], ["first", "second"])
+
 
 if __name__ == "__main__":
     unittest.main()
