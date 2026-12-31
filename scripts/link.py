@@ -28,7 +28,7 @@ import providers
 import relay
 from providers import QUIET, Problem
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 ROLES = ("ask", "review", "execute")
 EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 Data = dict[str, Any]
