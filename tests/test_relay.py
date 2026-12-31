@@ -388,7 +388,7 @@ class LiveRouting(unittest.TestCase):
         # Reject --edit on agy (both ask and send) and on --role review.
         self.call("relay", "bind", "agy", self.sid)
         with self.assertRaises(relay.Problem):
-            self.call("send", "agy", self.sid, "--edit", "write file")
+            self.call("send", "agy", self.sid, "write file", "--edit")
         with self.assertRaises(relay.Problem):
             relay.forward(
                 argparse.Namespace(to="agy", edit=True, role="ask", session=self.sid, message="x"),
@@ -558,7 +558,7 @@ class LiveRouting(unittest.TestCase):
     def test_background_body_file_cleanup_on_deliver_and_launch_failure(self):
         self.call("relay", "bind", "agy", self.sid)
         with patch.object(relay.subprocess, "Popen", side_effect=OSError("spawn failed")):
-            code, data = self.call("send", "agy", self.sid, "--background", "hello")
+            code, data = self.call("send", "agy", self.sid, "hello", "--background")
         self.assertEqual(code, 1)
         self.assertEqual(data["status"], "failed")
         folder = self.home / "deliveries" / data["id"]
