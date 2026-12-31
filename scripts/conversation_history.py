@@ -164,6 +164,7 @@ def codex_catalog(hidden: bool, warnings: list[str]) -> dict[str, Data]:
                         "project": Path(str(row.get("cwd") or "")).name,
                         "archived": bool(row.get("archived")),
                         "_file": row.get("rollout_path"),
+                        "_cwd": row.get("cwd"),
                     }
             break
         except (OSError, sqlite3.Error):
@@ -305,33 +306,58 @@ def codex_files(key: str, original: str | None) -> Iterator[Path]:
                 continue
 
 
+_CODEX_LOG_CACHE: dict[tuple[str, int, int, str, bool], tuple[list[Data], list[str]]] = {}
+
+
 def codex_log(
     path: Path, key: str, progress: bool, warnings: list[str] | None = None
 ) -> list[Data]:
     if warnings is None:
         warnings = []
+    cache_key: tuple[str, int, int, str, bool] | None = None
+    try:
+        st = path.stat()
+        cache_key = (str(path), st.st_mtime_ns, st.st_size, key, progress)
+        cached = _CODEX_LOG_CACHE.get(cache_key)
+        if cached is not None:
+            cached_items, cached_warnings = cached
+            warnings.extend(cached_warnings)
+            return [dict(item) for item in cached_items]
+    except OSError:
+        cache_key = None
     result: list[Data] = []
     legacy: list[Data] = []
+    local_warnings: list[str] = []
     checked = False
     with path.open(encoding="utf-8-sig") as stream:
         for idx, line in enumerate(stream):
+            # Skip huge non-chat rollout records (e.g. base64 images) without full JSON decode.
+            if (
+                '"session_meta"' not in line
+                and '"event_msg"' not in line
+                and line.startswith('{"')
+                and line.rstrip().endswith("}")
+            ):
+                continue
             try:
                 evt = json.loads(line)
             except ValueError:
-                warnings.append("codex_log_invalid_line")
+                local_warnings.append("codex_log_invalid_line")
                 continue
             if not isinstance(evt, dict) or not isinstance(evt.get("payload"), dict):
                 continue
             p = evt["payload"]
             if evt.get("type") == "session_meta":
                 if p.get("id") != key:
+                    warnings.extend(local_warnings)
                     return []
                 checked = True
             if not checked or evt.get("type") != "event_msg" or p.get("thread_id", key) != key:
                 continue
             if p.get("type") == "thread_rolled_back":
                 # The event log can contain messages removed from the current branch.
-                warnings.append("codex_rollback_log_skipped")
+                local_warnings.append("codex_rollback_log_skipped")
+                warnings.extend(local_warnings)
                 return []
             completed = p.get("type") == "item_completed"
             item = p.get("item") if completed else p
@@ -348,8 +374,14 @@ def codex_log(
                     }
                 )
     if result and legacy:
-        warnings.append("codex_mixed_log_formats")
-    return result or legacy
+        local_warnings.append("codex_mixed_log_formats")
+    items = result or legacy
+    warnings.extend(local_warnings)
+    if cache_key is not None:
+        if len(_CODEX_LOG_CACHE) >= 16:
+            _CODEX_LOG_CACHE.clear()
+        _CODEX_LOG_CACHE[cache_key] = ([dict(item) for item in items], list(local_warnings))
+    return items
 
 
 def merge_message(target: dict[int, Data], item: Data, warnings: list[str]) -> None:
