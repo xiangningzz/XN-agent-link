@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3 · 2026-12-31
+
+- Added explicitly user-authorized live workspace edits for paired Codex windows (`ask codex --window ... --edit` / `send codex <ID> --edit`), inheriting each thread's validated workspace directory while still blocking `--edit` on Antigravity windows and `--role review`.
+- Added automatic `codex queue` fallback when a target Codex thread is open in Codex Desktop (`already has an active writer`), returning `queued_in_app` (or `return_queued_in_app` on background return legs, preserving the saved answer) with the queued message ID, plus fail-fast diagnostics on non-zero `codex exec resume` exits.
+- Hardened Windows background delivery workers with detached process flags and transient `body.txt` handoff cleaned up on read or launch failure.
+- Sped up large Codex rollout log reads by skipping oversized non-chat JSONL lines and adding bounded in-memory caching keyed by file mtime and size.
+
 ## 0.3.2 · 2026-12-31
 
 - Rewrote `README.md` and polished `README.en.md` for clearer onboarding, warmer plain-language guidance, and cleaner command reference structure.

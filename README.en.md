@@ -55,7 +55,7 @@ py -3 -X utf8 .agents/skills/agent-link/scripts/link.py doctor
 
 ### 2. Enable same-window delivery (one-time setup)
 
-Codex delivery uses `codex exec resume`. Antigravity desktop App delivery uses its official [Sidecar and agentapi](https://antigravity.google/docs/sidecars/) (`agy` CLI handles standalone `--new` jobs, model listing, and diagnostics, and does not replace the App).
+Codex delivery uses `codex exec resume`, automatically falling back to `codex queue` if the target thread is currently open in Codex Desktop. Antigravity desktop App delivery uses its official [Sidecar and agentapi](https://antigravity.google/docs/sidecars/) (`agy` CLI handles standalone `--new` jobs, model listing, and diagnostics, and does not replace the App).
 
 After reviewing [SECURITY.md](SECURITY.md), run once from your project root:
 
@@ -83,6 +83,7 @@ No flags to memorize. If an older chat doesn't trigger the skill automatically, 
 | Codex | "Send this to Antigravity's API-rate-limit chat and bring the conclusion back here when done." |
 | Codex | "Implement this first, then ask Antigravity's Gemini Neon to review it." |
 | Antigravity | "Ask Codex's payment-webhook chat to trace this error and send the answer back." |
+| Antigravity | "Have Codex's payment-webhook chat apply this fix directly and run the tests." |
 | Antigravity | "Call Codex's GPT-6.3 Astra to implement this change, then review its work here." |
 | Either | "Leave a note for my next session: remember to double-check the export format." |
 
@@ -97,10 +98,11 @@ Commands below assume the script prefix `.agents/skills/agent-link/scripts/link.
 | Command | Effect |
 | --- | --- |
 | `ask agy --window 'export feature'` | Resolve a unique existing window by title, fragment, or UUID, pair it automatically, and send quietly (use `ask codex --window '...'` for Codex). Add `--in-project` to narrow by project name or ID. |
+| `ask codex --window 'payment webhook' --edit` | Explicitly user-approved live edit in an existing Codex window (also supported on `send codex <ID> --edit`). Inherits that thread's validated workspace directory; rejected for `agy` and `--role review`. |
 | `ask agy` / `ask codex` | Reuse the manual default (or sole) paired window. Stops fail-closed if missing, ambiguous, or busy. |
 | `send agy <ID>` / `send codex <ID>` | Address a specific paired window directly and wait for its correlated reply. |
 | `... --background --return-to <ORIGIN_ID>` | Run asynchronously and return one excerpted result (up to 5500 chars) to the origin window once it goes idle (auto-pairs origin with `--window`). Finish your turn instead of blocking on your own return. |
-| `receipt <16-char ID> --wait 90` | Check background delivery status and full saved answer. Only `done` confirms all requested legs. |
+| `receipt <16-char ID> --wait 90` | Check background delivery status and full saved answer. `done` confirms all requested legs; `queued_in_app` / `return_queued_in_app` means the message was queued into an open Codex Desktop thread via `codex queue`. |
 | `relay install` / `status` / `disable` | Install, inspect, or disable the user-level App listener (re-run `relay install` after upgrading). |
 | `relay bind` / `unbind <agy\|codex> <ID>` | Pin a manual default route or revoke a saved route. |
 
@@ -110,7 +112,7 @@ Commands below assume the script prefix `.agents/skills/agent-link/scripts/link.
 | --- | --- |
 | `focus agy` / `focus codex [--query '...']` | Activity overview (running turns updated in the last 30 min count as recent). |
 | `threads codex --query 'auth'` | List local chat metadata (`--project`, `--offset`, `--archived`, `--subagents`). |
-| `history agy --title 'Exact Title'` | Read selected window text (both apps accept `history <app> <ID>`, `--find`, `--before`, and Codex `--progress`). Reconciles primary + secondary local stores by position and flags `supplemented` / `coverage=partial`. |
+| `history agy --title 'Exact Title'` | Read selected window text (both apps accept `history <app> <ID>`, `--find`, `--before`, and Codex `--progress`). Reconciles primary + secondary local stores by position, fast-skips oversized non-chat Codex rollout lines with in-memory caching, and flags `supplemented` / `coverage=partial`. |
 | `handoff start / ready / list / show / claim / changes / approve / wait / published` | Revision-bound delivery tracking with per-file SHA-256 checks; any file edit turns status `stale` so old approvals cannot ship. |
 
 ### Standalone `--new` CLI sessions, models & utilities
@@ -139,7 +141,7 @@ printf '%s\n' 'Reply with PONG. No tools.' | python3 "$link" ask codex --new
 
 ## Compatibility & good to know
 
-| Host / feature | Evidence for 0.3.2 |
+| Host / feature | Evidence for 0.3.3 |
 | --- | --- |
 | Windows, Python 3.12.10 | Live CLI round trips on Codex 0.177.1 & 0.178.0-alpha.3; Antigravity streaming input, background jobs, read-only `focus`/`threads`/`history` (with pagination & dual-source reconciliation), task handoffs, and desktop same-window relay + `--window` auto-pairing verified with agy 1.6.6 and Antigravity App. |
 | macOS & Linux | Portable implementation and offline CI test matrix; live account integration still needs confirmation on these hosts. |

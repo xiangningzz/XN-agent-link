@@ -57,7 +57,7 @@ python3 .agents/skills/agent-link/scripts/link.py doctor
 
 ### 第二步：开启原窗口静默互通（只需一次）
 
-Codex 原窗口通过 `codex exec resume` 唤醒；反重力桌面窗口通过官方 [Sidecar 与 agentapi](https://antigravity.google/docs/sidecars/) 投递（`agy` CLI 负责独立任务、模型列表与自检，不能单独唤醒桌面 App 对话）。
+Codex 原窗口默认通过 `codex exec resume` 唤醒；如果那个窗口刚好被 Codex 桌面端打开占着写入锁，会自动降级通过官方 `codex queue` 排进实时队列，不会卡死。反重力桌面窗口通过官方 [Sidecar 与 agentapi](https://antigravity.google/docs/sidecars/) 投递（`agy` CLI 负责独立任务、模型列表与自检，不能单独唤醒桌面 App 对话）。
 
 阅读 [SECURITY.md](SECURITY.md) 确认边界后，在项目根目录运行一次：
 
@@ -94,6 +94,7 @@ macOS / Linux 把 `py -3 -X utf8` 换成 `python3` 即可。看到 `listener: tr
 | 你直接这么说 | 助手会怎么做 |
 | --- | --- |
 | 「跟反重力的导出功能窗口说一声，继续查空字段问题」 | 按标题定位唯一窗口，自动配对并静默发过去，等对方答复后回报给你 |
+| 「让 Codex 的支付回调窗口直接把这段修复改完并跑测试」 | 经你当前明确授权后，带上 `--edit` 在该 Codex 原窗口所属项目目录直接执行并返回结果 |
 | 「把这段报错丢给 Codex 的支付回调窗口排查，查完直接告诉我」 | 后台投递给指定窗口，对方做完后自动把结论回传回你当前窗口（最多一次） |
 | 「接着刚才那个窗口，再帮我追问一下方案 B」 | 沿用刚确认过的目标窗口继续追问，不会错发到别的对话 |
 
@@ -116,14 +117,15 @@ macOS / Linux 把 `py -3 -X utf8` 换成 `python3` 即可。看到 `listener: tr
 | 命令 | 说明 |
 | --- | --- |
 | `ask agy --window '导出功能'` | 按标题、唯一片段或完整 ID 找反重力窗口，唯一命中时自动配对并静默投递（反向用 `ask codex --window '...'`）。可加 `--in-project` 限定项目名或 ID。 |
+| `ask codex --window '支付回调' --edit` | 仅在用户明确授权直接改代码时使用：允许目标 Codex 原窗口写入它所属的项目目录（也支持 `send codex <ID> --edit`；禁止与 `--role review` 混用，反重力原窗口不支持）。 |
 | `ask agy` / `ask codex` | 复用该端唯一（或手动设定的默认）配对窗口；无配对或有多个候选时直接停止，不会乱猜。 |
 | `send agy <窗口ID>` | 向已配对的指定窗口发信并等待带本次标记的答复（反向用 `send codex <窗口ID>`）。 |
 | `... --background --return-to <发起窗口ID>` | 异步发信并在对方完成后自动回传一次结论到发起窗口（搭配 `--window` 时会自动补齐回传配对；发起窗口结束本回合后会自动接收，请勿原地阻塞等自己）。 |
-| `receipt <16位投递号> --wait 90` | 查看后台投递的状态与答复，最多等 90 秒。只有 `done` 表示所要求的步骤全部到齐。 |
+| `receipt <16位投递号> --wait 90` | 查看后台投递的状态与答复，最多等 90 秒。`done` 表示全部完成；`queued_in_app` / `return_queued_in_app` 表示目标 Codex 窗口正由桌面端打开，消息已通过 `codex queue` 排进该窗口实时队列。 |
 | `relay install` / `status` / `disable` | 安装并启用官方 Sidecar 监听器、查看状态和配对列表、或停用用户级监听器（升级技能后重新执行一次 `relay install`）。 |
 | `relay bind` / `unbind <agy\|codex> <窗口ID>` | 手动设定固定默认配对，或解除不需要的配对。 |
 
-> **小提醒**：默认每段等待 480 秒（可用 `--timeout` 调整）；异步回传截取前 5500 字符并在本地 `receipt` 保留全文。如果返回 `unconfirmed` 或 `return_failed`，说明消息可能已经发出或答复已保存，请先看 `receipt` 和对方 `history`，不要盲目重发。
+> **小提醒**：默认每段等待 480 秒（可用 `--timeout` 调整）；异步回传截取前 5500 字符并在本地 `receipt` 保留全文。如果返回 `queued_in_app` 或 `return_queued_in_app`，说明 Codex 桌面端正开着目标窗口，消息已经排进队列（若为 `return_queued_in_app`，完整答复已保存在本地 `receipt` 里）；如果返回 `unconfirmed` 或 `return_failed`，请先看 `receipt` 和对方 `history`，不要盲目重发。
 
 ### 2. 查窗口状态与双源历史记录
 
@@ -134,7 +136,7 @@ macOS / Linux 把 `py -3 -X utf8` 换成 `python3` 即可。看到 `listener: tr
 | `history agy --title '完整标题'` | 仅在标题唯一时读取正文；两端都支持直接传 `history codex <窗口ID>`。 |
 | `history codex --id <ID> --find '关键词' --limit 6` | 在选定窗口内检索；翻更早记录时沿用原条件加 `--before <上页的next_before>`；Codex 可加 `--progress` 看过程更新。 |
 
-历史读取会按原生序号比对主记录与辅助来源（主记录优先、缺项按序补齐并过滤冲突/取消步骤）。`supplemented` 表示补回条数，`coverage=partial` 表示存在冲突、不可读数据或索引滞后。
+历史读取会按原生序号比对主记录与辅助来源（主记录优先、缺项按序补齐并过滤冲突/取消步骤），同时会自动跳过大体积非对话记录并缓存未变更的 Codex 日志，长对话翻页更轻快。`supplemented` 表示补回条数，`coverage=partial` 表示存在冲突、不可读数据或索引滞后。
 
 ### 3. 按任务交接（无需等聊天结束）
 
