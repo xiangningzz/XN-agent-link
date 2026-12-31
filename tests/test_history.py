@@ -152,13 +152,13 @@ class HistoryTests(unittest.TestCase):
             db.execute(
                 "create table conversation_summaries(conversation_id,title,status,last_modified_time)"
             )
-            for k, title in (("chat1", "修复 X 收益插件 Bug"), ("chat2", "工具箱开发")):
+            for k, title in (("chat1", "修复 Auth 登录 Bug"), ("chat2", "导出报表功能")):
                 db.execute(
                     "insert into conversation_summaries values(?,?,?,?)",
                     (k, title, "CASCADE_RUN_STATUS_RUNNING", time.time()),
                 )
             db.commit()
-        self.assertEqual(run("focus", "agy", "--query", "x收益插件")["threads"][0]["id"], "chat1")
+        self.assertEqual(run("focus", "agy", "--query", "auth登录")["threads"][0]["id"], "chat1")
         self.assertEqual(run("focus", "agy")["status"], "candidates")
         self.assertEqual(run("focus", "agy", "--query", "unrelated")["status"], "no_match")
 

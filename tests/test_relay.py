@@ -233,7 +233,7 @@ class LiveRouting(unittest.TestCase):
         with patch.dict(os.environ, {"AGENT_LINK_CHILD": "1"}), self.assertRaises(relay.Problem):
             self.call("send", "agy", self.sid, "test")
 
-    def ask_named(self, target="agy", hint="收益插件", **options):
+    def ask_named(self, target="agy", hint="导出功能", **options):
         request = dict(
             to=target,
             window=hint,
@@ -250,7 +250,7 @@ class LiveRouting(unittest.TestCase):
         return code, json.loads(output.getvalue().splitlines()[-1])
 
     def test_auto_bind_both_directions_and_reuse(self):
-        self.row["title"] = "修复 X 收益插件 Bug"
+        self.row["title"] = "修复 API 限流 Bug"
         entries = {self.sid: self.row}
         inbox: list[relay.Data] = []
 
@@ -270,7 +270,7 @@ class LiveRouting(unittest.TestCase):
             patch.object(time, "sleep"),
         ):
             for name in ("agy", "codex"):
-                code, result = self.ask_named(name, "x收益插件")
+                code, result = self.ask_named(name, "api限流")
                 self.assertEqual((code, result["status"], result["answer"]), (0, "done", "OK"))
                 self.assertEqual(result["auto_paired"], [name])
                 self.assertEqual(self.ask_named(name, self.sid)[1]["auto_paired"], [])
@@ -278,7 +278,7 @@ class LiveRouting(unittest.TestCase):
             self.assertEqual((a.call_count, c.call_count), (2, 2))
 
     def test_duplicate_or_missing_name_never_dispatches(self):
-        self.row["title"] = "收益插件"
+        self.row["title"] = "导出功能"
         entries = {
             self.sid: self.row,
             self.other: dict(self.row, id=self.other, project="other", busy=True),
@@ -294,7 +294,7 @@ class LiveRouting(unittest.TestCase):
             self.assertEqual(self.ask_named(hint="不存在的窗口")[1]["status"], "not_found")
             self.assertFalse((self.home / "routes").exists())
             run.assert_not_called()
-            self.assertEqual(relay.window_matches("agy", "收益插件", "test"), [self.row])
+            self.assertEqual(relay.window_matches("agy", "导出功能", "test"), [self.row])
 
     def test_original_default_is_not_hijacked(self):
         self.call("relay", "bind", "agy", self.sid)
@@ -304,7 +304,7 @@ class LiveRouting(unittest.TestCase):
         self.assertTrue(relay.linked(self.home, "agy", self.other).is_file())
 
     def test_no_binding_when_offline_busy_or_mismatched(self):
-        self.row["title"] = "收益插件"
+        self.row["title"] = "导出功能"
         with (
             patch.object(relay.hist, "agy_catalog", return_value={self.sid: self.row}),
             patch.object(relay, "run") as run,
@@ -328,7 +328,7 @@ class LiveRouting(unittest.TestCase):
             run.assert_not_called()
 
     def test_async_return_binds_only_specified_source(self):
-        self.row["title"] = "收益插件"
+        self.row["title"] = "导出功能"
         with (
             patch.object(relay.hist, "agy_catalog", return_value={self.sid: self.row}),
             patch.object(relay.subprocess, "Popen") as proc,
@@ -344,7 +344,7 @@ class LiveRouting(unittest.TestCase):
     def test_incomplete_index_does_not_guess(self):
         def incomplete(_, warnings):
             warnings.append("incomplete")
-            return {self.sid: dict(self.row, title="收益插件")}
+            return {self.sid: dict(self.row, title="导出功能")}
 
         with patch.object(relay.hist, "agy_catalog", side_effect=incomplete):
             with self.assertRaises(relay.Problem):
