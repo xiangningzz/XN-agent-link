@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 · 2026-12-31
+
+- Rewrote `README.md` and polished `README.en.md` for clearer onboarding, warmer plain-language guidance, and cleaner command reference structure.
+- Replaced example window names in docs, `SKILL.md`, and synthetic test fixtures with generic software-engineering examples.
+
 ## 0.3.1 · 2026-12-31
 
 - Added automatic pairing for explicitly named requests in both directions, disambiguation by project, and on-demand pairing of the requested return path. Existing manual default routes are preserved.
@@ -8,11 +13,9 @@
 
 - Added opt-in, GUI-free delivery to paired existing Codex and Antigravity App windows using Codex resume and an Antigravity sidecar. Added correlated receipts, one-time background return, pairing, unpairing, listener installation and shutdown.
 - Changed the default `ask` to reuse an existing paired conversation. Users of 0.2.0 scripts must add `--new` if they explicitly want an independent CLI session. No automatic fallback on missing routes.
-
 - Added revision-bound task handoffs, claim and decision tracking, stale-file detection, bounded waits and verified release receipt recording.
 - Reconciled partial histories by position across Antigravity steps and text indexes and across Codex projections and logs. Added conflict, recovery and coverage diagnostics.
-
-- Added contextual status selection (`focus`) and plain-language routing in `SKILL.md` for progress checks, local code reviews, and cross-window follow-ups ("那边在干嘛", "上次那个插件聊到哪了", "你去审一下某某的代码").
+- Added contextual status selection (`focus`) and plain-language routing in `SKILL.md` for progress checks, local code reviews, and cross-window follow-ups ("那边在干嘛", "上次那个登录模块聊到哪了", "你去审一下某某的代码").
 - Added read-only local conversation discovery (`threads`) and selected-window text history (`history`) for both Codex and Antigravity, with ambiguity checks, `--find` scoped search, `--before` cursor pagination, `--progress` commentary opt-in, and best-effort credential redaction.
 - Normalized variable-precision ISO timestamps for Python 3.10 compatibility on Antigravity SQLite stores, filtered `non_top_level` / `spawner_conversation_id` CLI sub-sessions by default, and aligned `focus` `index_unavailable` reporting with `threads` / `history`.
 - Kept local message reads completely separate from billable model calls and session control. No automatic history sync.
